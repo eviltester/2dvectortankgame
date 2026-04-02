@@ -1,0 +1,883 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// CAMERA
+// ═══════════════════════════════════════════════════════════════════════════
+class Camera {
+  constructor() {
+    this.x = WORLD_W / 2;
+    this.y = WORLD_H / 2;
+  }
+
+  follow(tx, ty) {
+    this.x = tx;
+    this.y = ty;
+  }
+
+  begin() {
+    push();
+    translate(VIEWPORT_W / 2 - this.x, VIEWPORT_H / 2 - this.y);
+  }
+
+  end() {
+    pop();
+  }
+
+  worldToScreen(wx, wy) {
+    return {
+      sx: wx - this.x + VIEWPORT_W / 2,
+      sy: wy - this.y + VIEWPORT_H / 2
+    };
+  }
+
+  isVisible(wx, wy, radius) {
+    const margin = radius + 50;
+    const sx = wx - this.x + VIEWPORT_W / 2;
+    const sy = wy - this.y + VIEWPORT_H / 2;
+    return sx > -margin && sx < VIEWPORT_W + margin &&
+           sy > -margin && sy < VIEWPORT_H + margin;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TANK (base)
+// ═══════════════════════════════════════════════════════════════════════════
+class Tank {
+  constructor(x, y, size) {
+    this.x = x;
+    this.y = y;
+    this.angle = 0;
+    this.size = size;
+    this.alive = true;
+    this.lastFireTime = -999999; // allow firing immediately
+    this.fireRateMs   = 1000;   // overridden by subclasses
+  }
+
+  get radius() { return this.size * 1.1; }
+
+  drawBody(col, sw) {
+    push();
+    translate(this.x, this.y);
+    rotate(this.angle);
+    stroke(col);
+    strokeWeight(sw);
+    noFill();
+
+    const hw = this.size;
+    const hh = this.size * 0.45;
+
+    // Main body rectangle
+    rect(-hw, -hh, hw * 2, hh * 2);
+
+    // Barrel line
+    line(0, 0, hw * 1.6, 0);
+
+    // Tread detail – short ticks along each long side
+    for (let t = -0.5; t <= 0.5; t += 0.5) {
+      const tx = t * hw;
+      line(tx, -hh, tx, -hh - 5);
+      line(tx, hh, tx, hh + 5);
+    }
+
+    // Turret circle (small)
+    noFill();
+    circle(0, 0, hh * 1.4);
+
+    pop();
+  }
+
+  // Returns true if a bullet was actually fired.
+  tryFire(bulletArray, speed, col) {
+    if (millis() - this.lastFireTime < this.fireRateMs) return false;
+    const bx = this.x + Math.cos(this.angle) * this.size * 1.7;
+    const by = this.y + Math.sin(this.angle) * this.size * 1.7;
+    bulletArray.push(new Bullet(bx, by, this.angle, speed, col));
+    this.lastFireTime = millis();
+    return true;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PLAYER
+// ═══════════════════════════════════════════════════════════════════════════
+class Player extends Tank {
+  constructor(x, y) {
+    super(x, y, PLAYER_SIZE);
+    this.lives      = PLAYER_LIVES;
+    this.score      = 0;
+    this.invincible = 0;
+    this.fireRateMs = PLAYER_FIRE_RATE_MS;
+  }
+
+  // Returns true if a shot was fired this frame (used to alert nearby enemies).
+  handleInput(keys, bullets) {
+    if (keys.left)  this.angle -= PLAYER_ROT_SPEED;
+    if (keys.right) this.angle += PLAYER_ROT_SPEED;
+
+    let speed = 0;
+    if (keys.up)   speed =  PLAYER_SPEED;
+    if (keys.down) speed = -PLAYER_REVERSE_SPEED;
+
+    if (speed !== 0) {
+      this.x += Math.cos(this.angle) * speed;
+      this.y += Math.sin(this.angle) * speed;
+    }
+
+    this.x = Math.max(0, Math.min(WORLD_W, this.x));
+    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+
+    if (keys.fire) return this.tryFire(bullets, BULLET_SPEED, CLR_BULLET_PLR);
+    return false;
+  }
+
+  draw() {
+    if (this.invincible > 0 && frameCount % 6 < 3) return;
+    this.drawBody(CLR_PRIMARY, SW_TANK);
+  }
+
+  update() {
+    if (this.invincible > 0) this.invincible--;
+  }
+
+  respawn() {
+    this.x = WORLD_W / 2;
+    this.y = WORLD_H / 2;
+    this.angle = 0;
+    this.invincible = PLAYER_INVINCIBLE;
+    this.alive = true;
+  }
+
+  hit() {
+    if (this.invincible > 0) return false;
+    this.lives--;
+    this.alive = false; // always mark dead; game.js calls respawn() after the delay
+    return true;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ENEMY
+// ═══════════════════════════════════════════════════════════════════════════
+class Enemy extends Tank {
+  // secCol/secRow: which cell of the 3×3 section grid this enemy patrols.
+  constructor(x, y, secCol, secRow) {
+    super(x, y, ENEMY_SIZE);
+    this.section = { col: secCol, row: secRow };
+    this.sectionBounds = {
+      x1:  secCol      * SECTION_W,
+      y1:  secRow      * SECTION_H,
+      x2: (secCol + 1) * SECTION_W,
+      y2: (secRow + 1) * SECTION_H
+    };
+    this.state        = AI_PATROL;
+    this.fireRateMs   = ENEMY_FIRE_RATE_MS;
+    this.alertedUntil = 0;        // millis() timestamp – hunts until this time
+    this.value        = ENEMY_SCORE_VALUE;
+
+    // FOV detection – override these on individual instances to vary enemy types
+    this.fovAngle = ENEMY_FOV_ANGLE; // half-angle of vision cone (radians)
+    this.fovRange = ENEMY_FOV_RANGE; // max sight distance (world units)
+
+    // Initial patrol waypoint inside own section
+    this.waypointX = this._randomInSection('x');
+    this.waypointY = this._randomInSection('y');
+  }
+
+  // Called by game.js when the player fires in this enemy's section.
+  alert() {
+    this.alertedUntil = millis() + ENEMY_ALERT_DURATION_MS;
+  }
+
+  isAlerted() {
+    return millis() < this.alertedUntil;
+  }
+
+  // Returns true if a bullet was fired this frame (used to alert section-mates).
+  update(player, bullets) {
+    if (!this.alive) return false;
+
+    const dx   = player.x - this.x;
+    const dy   = player.y - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    // Alert via field-of-view detection
+    if (this._canSeePlayer(dist, angleToPlayer)) this.alert();
+
+    let fired = false;
+    if (this.isAlerted()) {
+      this.state = AI_ENGAGE;
+      fired = this._doEngage(dist, angleToPlayer, bullets);
+    } else {
+      this.state = AI_PATROL;
+      this._doPatrol();
+      // Stay within own section while unalerted
+      this.x = Math.max(this.sectionBounds.x1 + 20,
+               Math.min(this.sectionBounds.x2 - 20, this.x));
+      this.y = Math.max(this.sectionBounds.y1 + 20,
+               Math.min(this.sectionBounds.y2 - 20, this.y));
+    }
+
+    this.x = Math.max(0, Math.min(WORLD_W, this.x));
+    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    return fired;
+  }
+
+  _doPatrol() {
+    const wdx   = this.waypointX - this.x;
+    const wdy   = this.waypointY - this.y;
+    const wdist = Math.sqrt(wdx * wdx + wdy * wdy);
+    if (wdist < 40) {
+      this.waypointX = this._randomInSection('x');
+      this.waypointY = this._randomInSection('y');
+    } else {
+      this._rotateToward(Math.atan2(wdy, wdx), ENEMY_ROT_SPEED * 1.4);
+      this.x += Math.cos(this.angle) * ENEMY_SPEED * 0.85;
+      this.y += Math.sin(this.angle) * ENEMY_SPEED * 0.85;
+    }
+  }
+
+  // Returns true if a bullet was fired.
+  _doEngage(dist, angleToPlayer, bullets) {
+    if (dist > ENEMY_FIRE_RANGE) {
+      // Close the gap
+      this._rotateToward(angleToPlayer, ENEMY_ROT_SPEED * 1.3);
+      this.x += Math.cos(this.angle) * ENEMY_SPEED;
+      this.y += Math.sin(this.angle) * ENEMY_SPEED;
+      return false;
+    } else {
+      // Aim and strafe
+      this._rotateToward(angleToPlayer, ENEMY_ROT_SPEED * 1.1);
+      const ideal = ENEMY_FIRE_RANGE * 0.65;
+      if (dist > ideal) {
+        this.x += Math.cos(angleToPlayer) * ENEMY_SPEED * 0.9;
+        this.y += Math.sin(angleToPlayer) * ENEMY_SPEED * 0.9;
+      } else {
+        const perp = angleToPlayer + Math.PI / 2;
+        this.x += Math.cos(perp) * ENEMY_SPEED * 0.55;
+        this.y += Math.sin(perp) * ENEMY_SPEED * 0.55;
+      }
+      if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC) {
+        return this.tryFire(bullets, ENEMY_BULLET_SPEED, CLR_BULLET_ENE);
+      }
+      return false;
+    }
+  }
+
+  _randomInSection(axis) {
+    const margin = 100;
+    if (axis === 'x') return this.sectionBounds.x1 + margin + Math.random() * (SECTION_W - margin * 2);
+    else              return this.sectionBounds.y1 + margin + Math.random() * (SECTION_H - margin * 2);
+  }
+
+  // Returns true when the player falls inside this enemy's vision cone.
+  // dist and angleToPlayer are pre-computed in update() and passed in.
+  _canSeePlayer(dist, angleToPlayer) {
+    if (dist > this.fovRange) return false;
+    return Math.abs(this._angleDiff(this.angle, angleToPlayer)) < this.fovAngle;
+  }
+
+  _angleDiff(a, b) {
+    let d = b - a;
+    while (d >  Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  _rotateToward(target, speed) {
+    const diff = this._angleDiff(this.angle, target);
+    this.angle += Math.max(-speed, Math.min(speed, diff));
+  }
+
+  draw() {
+    if (!this.alive) return;
+
+    // While patrolling, draw the vision cone so the player can see the danger zone.
+    // Cone disappears when alerted (enemy is now actively hunting – no need to telegraph it).
+    if (!this.isAlerted()) {
+      push();
+      translate(this.x, this.y);
+      stroke(255, 68, 68, 22); // very faint red
+      strokeWeight(0.6);
+      noFill();
+      const len = Math.min(this.fovRange, 260);
+      line(0, 0,
+           Math.cos(this.angle - this.fovAngle) * len,
+           Math.sin(this.angle - this.fovAngle) * len);
+      line(0, 0,
+           Math.cos(this.angle + this.fovAngle) * len,
+           Math.sin(this.angle + this.fovAngle) * len);
+      // Arc closing the far end of the cone
+      arc(0, 0, len * 2, len * 2,
+          this.angle - this.fovAngle,
+          this.angle + this.fovAngle);
+      pop();
+    }
+
+    // Orange when hunting, red when patrolling
+    const col = this.isAlerted() ? CLR_ENEMY_ALERT : CLR_ENEMY;
+    this.drawBody(col, SW_TANK);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BULLET
+// ═══════════════════════════════════════════════════════════════════════════
+class Bullet {
+  constructor(x, y, angle, speed, col) {
+    this.x    = x;
+    this.y    = y;
+    this.vx   = Math.cos(angle) * speed;
+    this.vy   = Math.sin(angle) * speed;
+    this.col  = col;
+    this.lifetime  = BULLET_LIFETIME;
+    this.alive     = true;
+    this.spinAngle = Math.random() * Math.PI * 2;
+    // Each bullet spins at a slightly different rate
+    this.spinSpeed = BULLET_SPIN * (0.7 + Math.random() * 0.6);
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.spinAngle += this.spinSpeed;
+    this.lifetime--;
+    if (this.lifetime <= 0) this.alive = false;
+    if (this.x < 0 || this.x > WORLD_W || this.y < 0 || this.y > WORLD_H) {
+      this.alive = false;
+    }
+  }
+
+  draw() {
+    push();
+    translate(this.x, this.y);
+    rotate(this.spinAngle);
+    stroke(this.col);
+    strokeWeight(SW_BULLET);
+    noFill();
+
+    // 5-pointed star: alternate outer/inner vertices
+    const pts = 5;
+    beginShape();
+    for (let i = 0; i < pts * 2; i++) {
+      const r = i % 2 === 0 ? BULLET_OUTER_R : BULLET_INNER_R;
+      const a = (Math.PI / pts) * i - Math.PI / 2;
+      vertex(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    endShape(CLOSE);
+
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// OBSTACLE
+// ═══════════════════════════════════════════════════════════════════════════
+class Obstacle {
+  constructor(x, y, type, size) {
+    this.x = x;
+    this.y = y;
+    this.type = type;
+    this.size = size;
+    this.angle = random(TWO_PI);
+    this.radius = size * 0.85;
+    // Deterministic seed for rock shape
+    this._seed = (Math.floor(x * 0.07 + y * 0.13)) % 997;
+  }
+
+  draw() {
+    push();
+    translate(this.x, this.y);
+    rotate(this.angle);
+    stroke(CLR_OBSTACLE);
+    strokeWeight(SW_OBSTACLE);
+    noFill();
+
+    switch (this.type) {
+      case 'pyramid': this._drawPyramid(); break;
+      case 'pillar':  this._drawPillar();  break;
+      case 'rock':    this._drawRock();    break;
+    }
+    pop();
+  }
+
+  _drawPyramid() {
+    const s = this.size;
+    // Base triangle
+    triangle(-s, s * 0.6, s, s * 0.6, 0, -s);
+    // Lines to "apex" in the centre (2D foreshortening)
+    line(-s, s * 0.6, 0, s * 0.05);
+    line(s,  s * 0.6, 0, s * 0.05);
+    line(0, -s,       0, s * 0.05);
+    // Inner glow triangle
+    triangle(-s * 0.45, s * 0.25, s * 0.45, s * 0.25, 0, -s * 0.45);
+  }
+
+  _drawPillar() {
+    const s = this.size;
+    // Outer rectangle
+    rect(-s * 0.45, -s * 0.45, s * 0.9, s * 0.9);
+    // Inner rectangle
+    rect(-s * 0.22, -s * 0.22, s * 0.44, s * 0.44);
+    // Corner connectors
+    line(-s * 0.45, -s * 0.45, -s * 0.22, -s * 0.22);
+    line( s * 0.45, -s * 0.45,  s * 0.22, -s * 0.22);
+    line(-s * 0.45,  s * 0.45, -s * 0.22,  s * 0.22);
+    line( s * 0.45,  s * 0.45,  s * 0.22,  s * 0.22);
+  }
+
+  _drawRock() {
+    const s = this.size;
+    const pts = 7;
+    beginShape();
+    for (let i = 0; i < pts; i++) {
+      const a = (TWO_PI / pts) * i;
+      const r = s * (0.55 + 0.45 * (Math.sin(this._seed + i * 2.3) * 0.5 + 0.5));
+      vertex(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    endShape(CLOSE);
+    // Inner detail lines from center to each vertex
+    for (let i = 0; i < pts; i += 2) {
+      const a = (TWO_PI / pts) * i;
+      const r = s * (0.55 + 0.45 * (Math.sin(this._seed + i * 2.3) * 0.5 + 0.5));
+      line(0, 0, Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PARTICLE (explosion fragment)
+// ═══════════════════════════════════════════════════════════════════════════
+class Particle {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.angle = random(TWO_PI);
+    this.speed = random(2.5, 7);
+    this.len = random(5, 20);
+    this.life = 1.0;
+    this.decay = random(0.025, 0.06);
+  }
+
+  get alive() { return this.life > 0; }
+
+  update() {
+    this.x += Math.cos(this.angle) * this.speed;
+    this.y += Math.sin(this.angle) * this.speed;
+    this.speed *= 0.88;
+    this.life -= this.decay;
+  }
+
+  draw() {
+    const a = Math.floor(this.life * 255);
+    // Fade from white-green to dark green
+    stroke(min(255, a * 2), a, 0);
+    strokeWeight(1.5);
+    const tx = this.x - Math.cos(this.angle) * this.len * this.life;
+    const ty = this.y - Math.sin(this.angle) * this.len * this.life;
+    line(this.x, this.y, tx, ty);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CRATER  – left by tank explosions; blocks tank movement, not bullets
+// ═══════════════════════════════════════════════════════════════════════════
+class Crater {
+  constructor(x, y, col = CLR_CRATER) {
+    this.x = x;
+    this.y = y;
+    this.col = col;
+    this.radius = 22 + Math.random() * 12; // 22–34 units, collision radius
+
+    // Pre-bake irregular rim so the shape is stable every frame
+    const pts  = 12;
+    const seed = Math.floor(x * 0.11 + y * 0.07);
+    this._rim  = [];
+    for (let i = 0; i < pts; i++) {
+      const a = (Math.PI * 2 / pts) * i;
+      const r = this.radius * (0.72 + 0.28 * (Math.sin(seed + i * 2.1) * 0.5 + 0.5));
+      this._rim.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+    }
+
+    // Pre-bake radiating cracks
+    const numCracks = 3 + (seed % 4);
+    this._cracks = [];
+    for (let i = 0; i < numCracks; i++) {
+      const a   = (Math.PI * 2 / numCracks) * i + seed * 0.15;
+      const len = this.radius * (1.1 + 0.4 * Math.abs(Math.sin(seed + i)));
+      this._cracks.push({ bx: Math.cos(a) * len, by: Math.sin(a) * len });
+    }
+  }
+
+  draw() {
+    push();
+    translate(this.x, this.y);
+    stroke(this.col);
+    noFill();
+
+    // Outer irregular blast rim
+    strokeWeight(1.8);
+    beginShape();
+    for (const pt of this._rim) vertex(pt.x, pt.y);
+    endShape(CLOSE);
+
+    // Inner depression ring
+    strokeWeight(1);
+    circle(0, 0, this.radius * 0.55);
+
+    // Radiating cracks from centre
+    strokeWeight(0.8);
+    for (const c of this._cracks) line(0, 0, c.bx, c.by);
+
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BUNKER
+// Underground bunker entrance. Hollow square with a gap on one side.
+// Spawns enemy tanks according to configurable rules.
+// ═══════════════════════════════════════════════════════════════════════════
+class Bunker {
+  // config keys (all optional):
+  //   maxTanks, spawnRules, spawnCount, spawnDelayMs, destructible, shotsToDestroy
+  //
+  // spawnRules is an array of rule objects:
+  //   { type: 'alert' }                      – fires when player shoots in section
+  //   { type: 'sector_low', threshold: N }   – fires when live enemies in section < N
+  //   { type: 'interval', intervalMs: N }    – fires every N milliseconds
+  constructor(x, y, secCol, secRow, config = {}) {
+    this.x = x;
+    this.y = y;
+    this.section = { col: secCol, row: secRow };
+    this.size    = config.size ?? BUNKER_SIZE; // half-side-length
+
+    // Spawn configuration
+    this.maxTanks       = config.maxTanks       ?? 5;
+    this.spawnRules     = config.spawnRules     ?? [];
+    this.spawnCount     = config.spawnCount     ?? 1;
+    this.spawnDelayMs   = config.spawnDelayMs   ?? 2000;
+    this.destructible   = config.destructible   ?? true;
+    this.shotsToDestroy = config.shotsToDestroy ?? 4;
+
+    // Runtime state
+    this.health             = this.shotsToDestroy;
+    this.alive              = true;
+    this.tanksSpawned       = 0;
+    this._pendingSpawnAt    = null;  // millis timestamp for next spawn, or null
+    this._alertTriggered    = false; // set true by triggerAlert(), consumed in update()
+    this._lastIntervalCheck = null;  // millis timestamp for interval rule
+    this._hitFlash          = 0;     // frames remaining of hit-flash visual
+
+    // Collision radius: inscribed circle (tanks blocked on all sides)
+    this.radius = this.size;
+
+    // Entrance faces one of 4 cardinal directions
+    // 0=right, π/2=down, π=left, 3π/2=up
+    this.openingAngle = Math.floor(Math.random() * 4) * (Math.PI / 2);
+  }
+
+  // Called by alertEnemiesInSection() when the player fires in this section.
+  triggerAlert() {
+    this._alertTriggered = true;
+  }
+
+  canSpawnMore() {
+    return this.alive && this.tanksSpawned < this.maxTanks;
+  }
+
+  // Returns true if the bunker was just destroyed.
+  hit() {
+    if (!this.destructible) return false;
+    this.health--;
+    this._hitFlash = 8;
+    if (this.health <= 0) {
+      this.alive = false;
+      return true;
+    }
+    return false;
+  }
+
+  update(enemies) {
+    if (!this.alive) return;
+    if (this._hitFlash > 0) this._hitFlash--;
+
+    const now = millis();
+
+    // Fire a pending spawn if the delay has elapsed
+    if (this._pendingSpawnAt !== null && now >= this._pendingSpawnAt) {
+      this._doSpawn(enemies);
+      this._pendingSpawnAt = null;
+    }
+
+    // Only queue one spawn at a time, and only if capacity remains
+    if (this._pendingSpawnAt === null && this.canSpawnMore()) {
+      for (const rule of this.spawnRules) {
+        if (this._checkRule(rule, enemies, now)) {
+          this._pendingSpawnAt = now + this.spawnDelayMs;
+          break;
+        }
+      }
+    }
+
+    // Consume the alert flag at end of frame so it only triggers once per shot
+    this._alertTriggered = false;
+  }
+
+  _checkRule(rule, enemies, now) {
+    switch (rule.type) {
+      case 'alert':
+        return this._alertTriggered;
+
+      case 'sector_low': {
+        const count = enemies.filter(e =>
+          e.alive &&
+          e.section.col === this.section.col &&
+          e.section.row === this.section.row
+        ).length;
+        return count < (rule.threshold ?? 2);
+      }
+
+      case 'interval': {
+        if (this._lastIntervalCheck === null) {
+          this._lastIntervalCheck = now;
+          return false;
+        }
+        if (now - this._lastIntervalCheck >= rule.intervalMs) {
+          this._lastIntervalCheck = now;
+          return true;
+        }
+        return false;
+      }
+
+      default:
+        return false;
+    }
+  }
+
+  _doSpawn(enemies) {
+    const count = Math.min(this.spawnCount, this.maxTanks - this.tanksSpawned);
+    for (let i = 0; i < count; i++) {
+      if (this.tanksSpawned >= this.maxTanks) break;
+      // Spawn just outside the entrance
+      const ex = this.x + Math.cos(this.openingAngle) * (this.size * 1.3);
+      const ey = this.y + Math.sin(this.openingAngle) * (this.size * 1.3);
+      const e  = new Enemy(ex, ey, this.section.col, this.section.row);
+      e.alert(); // spawned tanks are immediately in hunt mode
+      enemies.push(e);
+      this.tanksSpawned++;
+    }
+  }
+
+  draw() {
+    if (!this.alive) return;
+    push();
+    translate(this.x, this.y);
+    noFill();
+
+    const s       = this.size;
+    const col     = this._hitFlash > 0 ? CLR_BULLET_PLR : CLR_ENEMY;
+    const gapHalf = s * 0.35; // half-width of entrance gap
+
+    stroke(col);
+    strokeWeight(SW_TANK);
+
+    // Corners clockwise from top-right: side 0=right, 1=bottom, 2=left, 3=top
+    const corners = [
+      { x:  s, y: -s },
+      { x:  s, y:  s },
+      { x: -s, y:  s },
+      { x: -s, y: -s },
+    ];
+    const openSide = Math.round(this.openingAngle / (Math.PI / 2)) % 4;
+
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i];
+      const b = corners[(i + 1) % 4];
+      if (i === openSide) {
+        // Draw the side with a gap in the middle (the entrance)
+        const mx   = (a.x + b.x) / 2;
+        const my   = (a.y + b.y) / 2;
+        const len  = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
+        const ux   = (b.x - a.x) / len;
+        const uy   = (b.y - a.y) / len;
+        line(a.x, a.y, mx - ux * gapHalf, my - uy * gapHalf);
+        line(mx + ux * gapHalf, my + uy * gapHalf, b.x, b.y);
+      } else {
+        line(a.x, a.y, b.x, b.y);
+      }
+    }
+
+    // Health indicator: orange inner square that shrinks with each hit
+    if (this.destructible && this.health < this.shotsToDestroy) {
+      const innerS = s * 0.28 * (this.health / this.shotsToDestroy);
+      if (innerS > 1) {
+        stroke(CLR_ENEMY_ALERT);
+        strokeWeight(1);
+        rect(-innerS, -innerS, innerS * 2, innerS * 2);
+      }
+    }
+
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RADAR
+// ═══════════════════════════════════════════════════════════════════════════
+class Radar {
+  draw(player, enemies, obstacles, bunkers = []) {
+    push();
+
+    // Border only – no fill so the game world shows through
+    noFill();
+    stroke(CLR_PRIMARY);
+    strokeWeight(SW_RADAR);
+    rect(RADAR_X, RADAR_Y, RADAR_W, RADAR_H);
+
+    // Section grid lines (drawn over background, before dots)
+    stroke(CLR_SECTION[0], CLR_SECTION[1], CLR_SECTION[2]);
+    strokeWeight(0.6);
+    for (let col = 1; col < SECTION_COLS; col++) {
+      const rx = RADAR_X + (col * SECTION_W) * RADAR_SCALE_X;
+      line(rx, RADAR_Y, rx, RADAR_Y + RADAR_H);
+    }
+    for (let row = 1; row < SECTION_ROWS; row++) {
+      const ry = RADAR_Y + (row * SECTION_H) * RADAR_SCALE_Y;
+      line(RADAR_X, ry, RADAR_X + RADAR_W, ry);
+    }
+
+    // Obstacles (tiny dots, dim)
+    noStroke();
+    fill(CLR_OBSTACLE);
+    for (const o of obstacles) {
+      const rx = RADAR_X + o.x * RADAR_SCALE_X;
+      const ry = RADAR_Y + o.y * RADAR_SCALE_Y;
+      circle(rx, ry, 1.5);
+    }
+
+    // Bunkers – hollow squares in enemy red
+    for (const b of bunkers) {
+      if (!b.alive) continue;
+      const rx = RADAR_X + b.x * RADAR_SCALE_X;
+      const ry = RADAR_Y + b.y * RADAR_SCALE_Y;
+      noFill();
+      stroke(CLR_ENEMY);
+      strokeWeight(0.8);
+      rect(rx - 3, ry - 3, 6, 6);
+    }
+
+    // Enemies – alerted ones blink orange, patrolling ones are dim red
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const rx = RADAR_X + e.x * RADAR_SCALE_X;
+      const ry = RADAR_Y + e.y * RADAR_SCALE_Y;
+      if (e.isAlerted()) {
+        noStroke();
+        fill(frameCount % 20 < 10 ? '#FF8800' : '#FF4444');
+        circle(rx, ry, 5);
+      } else {
+        noStroke();
+        fill(CLR_ENEMY);
+        circle(rx, ry, 3);
+      }
+    }
+
+    // Player dot + heading line
+    const px = RADAR_X + player.x * RADAR_SCALE_X;
+    const py = RADAR_Y + player.y * RADAR_SCALE_Y;
+    fill(CLR_PRIMARY);
+    circle(px, py, 5);
+    stroke(CLR_PRIMARY);
+    strokeWeight(1);
+    noFill();
+    line(px, py,
+         px + Math.cos(player.angle) * 7,
+         py + Math.sin(player.angle) * 7);
+
+    // Label
+    fill(CLR_HUD);
+    noStroke();
+    textFont('monospace');
+    textSize(9);
+    textAlign(LEFT, TOP);
+    text('RADAR', RADAR_X + 2, RADAR_Y + RADAR_H + 2);
+
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HUD
+// ═══════════════════════════════════════════════════════════════════════════
+class HUD {
+  draw(player, wave, enemiesAlive) {
+    push();
+    fill(CLR_HUD);
+    noStroke();
+    textFont('monospace');
+    textAlign(LEFT, TOP);
+
+    textSize(13);
+    text(`SCORE  ${String(player.score).padStart(7, '0')}`, 10, 10);
+    text(`WAVE   ${wave}`,                                   10, 28);
+    text(`ENEMY  ${enemiesAlive}`,                           10, 46);
+
+    // Lives as mini-tank icons
+    text('LIVES', 10, 64);
+    for (let i = 0; i < player.lives; i++) {
+      this._miniTank(78 + i * 24, 70);
+    }
+
+    // Danger flash
+    if (enemiesAlive > 0) {
+      // Handled per-frame in game.js
+    }
+
+    pop();
+  }
+
+  drawDanger(msg) {
+    if (frameCount % 30 < 15) {
+      push();
+      fill('#FF4444');
+      noStroke();
+      textFont('monospace');
+      textSize(13);
+      textAlign(CENTER, BOTTOM);
+      text(msg, VIEWPORT_W / 2, VIEWPORT_H - 10);
+      pop();
+    }
+  }
+
+  drawCentreMessage(msg, size, yFrac) {
+    push();
+    fill(CLR_HUD);
+    noStroke();
+    textFont('monospace');
+    textSize(size);
+    textAlign(CENTER, CENTER);
+    text(msg, VIEWPORT_W / 2, VIEWPORT_H * yFrac);
+    pop();
+  }
+
+  drawSmallCentreMessage(msg, size, yFrac) {
+    push();
+    fill(CLR_HUD);
+    noStroke();
+    textFont('monospace');
+    textSize(size);
+    textAlign(CENTER, CENTER);
+    text(msg, VIEWPORT_W / 2, VIEWPORT_H * yFrac);
+    pop();
+  }
+
+  _miniTank(sx, sy) {
+    push();
+    translate(sx, sy);
+    stroke(CLR_HUD);
+    strokeWeight(1);
+    noFill();
+    rect(-9, -4, 18, 8);
+    line(0, 0, 11, 0);
+    pop();
+  }
+}
