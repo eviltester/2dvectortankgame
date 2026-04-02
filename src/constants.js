@@ -100,3 +100,10 @@ export const STATE_GAMEOVER = 'gameover';
 // ── Enemy AI states ───────────────────────────────────────────────────────────
 export const AI_PATROL = 'patrol'; // waypoint patrol within section
 export const AI_ENGAGE = 'engage'; // hunting/engaging the player
+
+// ── Mines ─────────────────────────────────────────────────────────────────────
+export const MINE_COUNT = 10;
+export const MINE_SIZE = 8; // radius used for contact + drawing
+export const MINE_PROXIMITY_R = MINE_SIZE * 10; // 80 – flash warning distance from tank centre
+export const MINE_BLAST_R = PLAYER_SIZE * 3; // 54 – explosion damage radius (tank size × 3)
+export const CLR_MINE = '#FFFF00'; // yellow

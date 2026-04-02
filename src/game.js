@@ -31,6 +31,10 @@ import {
   STATE_WAVECLEAR,
   STATE_DEAD,
   STATE_GAMEOVER,
+  MINE_COUNT,
+  MINE_PROXIMITY_R,
+  MINE_BLAST_R,
+  CLR_MINE,
 } from './constants.js';
 import {
   Camera,
@@ -42,6 +46,8 @@ import {
   Crater,
   Radar,
   HUD,
+  Mine,
+  Shockwave,
 } from './classes.js';
 import { circlesOverlap, pushApart } from './utils.js';
 
@@ -54,6 +60,7 @@ let playerBullets = [];
 let enemyBullets = [];
 let obstacles = [];
 let bunkers = [];
+let mines = [];
 let craters = [];
 let particles = [];
 let wave = 1;
@@ -232,6 +239,7 @@ function drawPlaying() {
   playerBullets = playerBullets.filter((b) => b.alive);
   enemyBullets = enemyBullets.filter((b) => b.alive);
   particles = particles.filter((particle) => particle.alive);
+  mines = mines.filter((mine) => mine.alive);
 
   // ── DRAW WORLD ────────────────────────────────────────────────────────────
   camera.begin();
@@ -251,6 +259,11 @@ function drawPlaying() {
   // Obstacles (frustum culled)
   for (const o of obstacles) {
     if (camera.isVisible(o.x, o.y, o.size)) o.draw();
+  }
+
+  // Mines (frustum culled)
+  for (const mine of mines) {
+    if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
   }
 
   // Particles (explosions)
@@ -273,7 +286,7 @@ function drawPlaying() {
   // ── HUD / RADAR (screen space) ────────────────────────────────────────────
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers);
+  radar.draw(player, enemies, obstacles, bunkers, mines);
 
   // Danger indicator when at least one enemy is actively hunting the player
   const danger = enemies.some((e) => e.alive && e.isAlerted());
@@ -310,9 +323,12 @@ function drawWaveClear() {
   for (const o of obstacles) {
     if (camera.isVisible(o.x, o.y, o.size)) o.draw();
   }
+  for (const mine of mines) {
+    if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
+  }
   camera.end();
 
-  radar.draw(player, [], obstacles, bunkers);
+  radar.draw(player, [], obstacles, bunkers, mines);
   hud.draw(player, wave - 1, 0);
 
   hud.drawCentreMessage('SECTOR CLEAR', 36, 0.38);
@@ -363,6 +379,9 @@ function drawDead() {
   for (const o of obstacles) {
     if (camera.isVisible(o.x, o.y, o.size)) o.draw();
   }
+  for (const mine of mines) {
+    if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
+  }
   for (const particle of particles) particle.draw();
   for (const e of enemies) {
     if (e.alive && camera.isVisible(e.x, e.y, e.size * 2)) e.draw();
@@ -374,7 +393,7 @@ function drawDead() {
 
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers);
+  radar.draw(player, enemies, obstacles, bunkers, mines);
 
   hud.drawCentreMessage('TANK DESTROYED', 30, 0.45);
   const secsLeft = Math.ceil((deadTimer - millis()) / 1000);
@@ -541,6 +560,56 @@ function handleCollisions() {
       pushApart(e, bunk);
     }
   }
+
+  // 10. Mines — proximity flash + contact explosion
+  for (const mine of mines) {
+    if (!mine.alive) continue;
+    mine.near = false; // reset each frame before proximity checks
+
+    const liveTanks = [...(player.alive ? [player] : []), ...enemies.filter((e) => e.alive)];
+
+    for (const tank of liveTanks) {
+      const dx = tank.x - mine.x;
+      const dy = tank.y - mine.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      // Proximity: flash warning when tank centre is within MINE_PROXIMITY_R
+      if (dist < MINE_PROXIMITY_R) mine.near = true;
+
+      // Contact: explode when tank edge touches mine
+      if (dist < mine.radius + tank.radius) {
+        mine.alive = false;
+        // Shockwave expanding-ring animation
+        particles.push(new Shockwave(mine.x, mine.y));
+        spawnExplosion(mine.x, mine.y, CLR_MINE);
+
+        // Blast: damage all tanks within MINE_BLAST_R of the mine centre
+        if (player.alive) {
+          const pdx = player.x - mine.x;
+          const pdy = player.y - mine.y;
+          if (pdx * pdx + pdy * pdy < MINE_BLAST_R * MINE_BLAST_R) {
+            const killed = player.hit();
+            if (killed) {
+              spawnExplosion(player.x, player.y, CLR_PRIMARY);
+              deadTimer = millis() + 2000;
+              gameState = player.lives > 0 ? STATE_DEAD : STATE_GAMEOVER;
+            }
+          }
+        }
+        for (const e of enemies) {
+          if (!e.alive) continue;
+          const edx = e.x - mine.x;
+          const edy = e.y - mine.y;
+          if (edx * edx + edy * edy < MINE_BLAST_R * MINE_BLAST_R) {
+            e.alive = false;
+            player.score += e.value;
+            spawnExplosion(e.x, e.y, CLR_ENEMY);
+          }
+        }
+        break; // mine is gone, no need to check remaining tanks
+      }
+    }
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -684,6 +753,36 @@ function spawnWave(waveNum) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// MINE GENERATION
+// ═══════════════════════════════════════════════════════════════════════════
+function generateMines() {
+  const arr = [];
+  const margin = OBSTACLE_SPAWN_MARGIN;
+  let attempts = 0;
+  while (arr.length < MINE_COUNT && attempts < MINE_COUNT * 20) {
+    attempts++;
+    const x = random(margin, WORLD_W - margin);
+    const y = random(margin, WORLD_H - margin);
+
+    // Keep player start zone clear
+    const dxC = x - WORLD_W / 2;
+    const dyC = y - WORLD_H / 2;
+    if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
+
+    // Don't place on top of existing obstacles
+    const tooClose = obstacles.some((o) => {
+      const dx = x - o.x;
+      const dy = y - o.y;
+      return dx * dx + dy * dy < (OBSTACLE_MAX_SIZE * 2) ** 2;
+    });
+    if (tooClose) continue;
+
+    arr.push(new Mine(x, y));
+  }
+  return arr;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // INIT GAME
 // ═══════════════════════════════════════════════════════════════════════════
 function initGame() {
@@ -692,6 +791,7 @@ function initGame() {
   player = new Player(WORLD_W / 2, WORLD_H / 2);
   obstacles = generateObstacles();
   bunkers = generateBunkers();
+  mines = generateMines(); // called after obstacles so placement can avoid them
   camera.follow(player.x, player.y);
   spawnWave(wave);
   gameState = STATE_PLAYING;

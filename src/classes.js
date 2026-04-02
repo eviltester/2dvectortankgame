@@ -52,6 +52,9 @@ import {
   RADAR_SCALE_Y,
   AI_PATROL,
   AI_ENGAGE,
+  MINE_SIZE,
+  MINE_BLAST_R,
+  CLR_MINE,
 } from './constants.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -791,7 +794,7 @@ class Bunker {
 // RADAR
 // ═══════════════════════════════════════════════════════════════════════════
 class Radar {
-  draw(player, enemies, obstacles, bunkers = []) {
+  draw(player, enemies, obstacles, bunkers = [], mines = []) {
     push();
 
     // Border only – no fill so the game world shows through
@@ -819,6 +822,16 @@ class Radar {
       const rx = RADAR_X + o.x * RADAR_SCALE_X;
       const ry = RADAR_Y + o.y * RADAR_SCALE_Y;
       circle(rx, ry, 1.5);
+    }
+
+    // Mines – yellow dots (orange when flashing)
+    for (const mine of mines) {
+      if (!mine.alive) continue;
+      const rx = RADAR_X + mine.x * RADAR_SCALE_X;
+      const ry = RADAR_Y + mine.y * RADAR_SCALE_Y;
+      noStroke();
+      fill(mine.near ? '#FF8800' : CLR_MINE);
+      circle(rx, ry, 3);
     }
 
     // Bunkers – hollow squares in enemy red
@@ -942,4 +955,100 @@ class HUD {
   }
 }
 
-export { Camera, Tank, Player, Enemy, Bullet, Obstacle, Particle, Crater, Bunker, Radar, HUD };
+// ═══════════════════════════════════════════════════════════════════════════
+// MINE
+// Fixed-position proximity mine. Flashes when a tank is nearby; explodes on contact.
+// ═══════════════════════════════════════════════════════════════════════════
+class Mine {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.size = MINE_SIZE;
+    this.radius = MINE_SIZE; // contact radius
+    this.alive = true;
+    this.near = false; // set true each frame when a tank is within proximity range
+  }
+
+  draw() {
+    // Blink when a tank is close — skip drawing on alternating frames
+    if (this.near && frameCount % 20 < 10) return;
+
+    push();
+    translate(this.x, this.y);
+    const col = this.near ? '#FF8800' : CLR_MINE;
+    stroke(col);
+    strokeWeight(1.5);
+    noFill();
+
+    // Outer circle
+    circle(0, 0, this.size * 2);
+
+    // 8 spikes radiating outward
+    const spikes = 8;
+    for (let i = 0; i < spikes; i++) {
+      const a = (TWO_PI / spikes) * i;
+      const r1 = this.size;
+      const r2 = this.size * 1.7;
+      line(Math.cos(a) * r1, Math.sin(a) * r1, Math.cos(a) * r2, Math.sin(a) * r2);
+    }
+
+    // Centre dot
+    strokeWeight(2.5);
+    point(0, 0);
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SHOCKWAVE
+// Expanding ring spawned at mine explosion centre. Lives in the particles array.
+// ═══════════════════════════════════════════════════════════════════════════
+class Shockwave {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.r = 0; // current radius
+    this.maxR = MINE_BLAST_R;
+    this.life = 1.0;
+    this.speed = this.maxR / 20; // reach full radius in 20 frames
+  }
+
+  get alive() {
+    return this.life > 0;
+  }
+
+  update() {
+    this.r += this.speed;
+    this.life = Math.max(0, 1.0 - this.r / this.maxR);
+  }
+
+  draw() {
+    const alpha = Math.floor(this.life * 255);
+    push();
+    noFill();
+    stroke(255, 220, 0, alpha); // yellow-orange fading ring
+    strokeWeight(2.5);
+    circle(this.x, this.y, this.r * 2);
+    // Second inner ring for visual depth
+    strokeWeight(1);
+    stroke(255, 255, 255, Math.floor(alpha * 0.5));
+    circle(this.x, this.y, this.r * 1.4);
+    pop();
+  }
+}
+
+export {
+  Camera,
+  Tank,
+  Player,
+  Enemy,
+  Bullet,
+  Obstacle,
+  Particle,
+  Crater,
+  Bunker,
+  Radar,
+  HUD,
+  Mine,
+  Shockwave,
+};
