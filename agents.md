@@ -10,6 +10,7 @@ We are creating an arcade style vector graphics tank game. This will have 'numbe
 Definition of done:
 
 - the design of the feature has been added to the design.md document to keep an up to date set of documentation on the game's technical details
+- add unit tests for each feature and plan agreed
 - run the unit tests after every change
 - run static analysis after every change and resolve all linting and code formatting issues
 - run unit tests after every static analysis change

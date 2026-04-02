@@ -58,6 +58,8 @@ All game elements are rendered as wireframe outlines. The colour palette:
 | Enemy tank (alerted)    | `#FF8800` orange       | Changes when enemy enters hunt state |
 | Obstacles               | `#00AA2A` dim green    |                                      |
 | Craters                 | `#5A3800` dark amber   | Scorched earth appearance            |
+| Mines (idle)            | `#FFFF00` yellow       | Spiked wireframe circle              |
+| Mines (proximity)       | `#FF8800` orange       | Blinking when a tank is near         |
 | Enemy bullets           | `#FF4444` red          | Same colour as enemy tank            |
 | Ground grid             | `rgb(8,60,8)`          | Near-invisible                       |
 | Section lines           | `rgb(0,100,0)`         | Visible but not distracting          |
@@ -82,10 +84,11 @@ Stroke weights: tanks = 2px, bullets = 1.5px, obstacles = 1.5px, radar = 1px.
 1. Ground grid
 2. Craters
 3. Obstacles
-4. Explosion particles
-5. Enemy tanks (with FOV cones)
-6. Bullets
-7. Player tank
+4. Mines
+5. Explosion particles / shockwaves
+6. Enemy tanks (with FOV cones)
+7. Bullets
+8. Player tank
 
 ---
 
@@ -170,6 +173,61 @@ scout.fireRateMs = 3500; // but shoots slowly
 
 ---
 
+## Mines
+
+10 mines are randomly placed once per game and persist for its entire duration (they are not reset between waves).
+
+| Property              | Value                                           |
+| --------------------- | ----------------------------------------------- |
+| Count                 | 10                                              |
+| Radius                | 8 units (contact + drawing)                     |
+| Proximity trigger     | Any tank centre within `MINE_SIZE × 10` (80 u)  |
+| Contact trigger       | `circlesOverlap(tank, mine)` — edge touches edge |
+| Blast radius          | `PLAYER_SIZE × 3` = 54 units                    |
+| Bullet interaction    | None — bullets pass through mines               |
+| Push-apart            | None — tanks walk over/onto them                |
+| Placement exclusions  | Same rejection rules as obstacles (200-unit clear zone around world centre; not stacked on obstacles) |
+
+### Behaviour
+
+**Proximity flash:** each frame, if any live tank's centre is within 80 units of a mine, the mine's `near` flag is set. The mine blinks (visible for 10 frames, invisible for 10 frames) and its stroke colour changes from yellow to orange as a warning.
+
+**Contact explosion:** when any tank edge overlaps the mine (`circlesOverlap`), the mine is immediately destroyed, a crater-sized explosion particle burst is spawned at the mine's position, and a `Shockwave` expanding ring animation is pushed into the particles array. Every live tank whose centre is within the 54-unit blast radius takes damage:
+
+- **Player** — `player.hit()` is called. If this kills the player, the normal death/game-over flow runs.
+- **Enemies** — `e.alive = false`; the player scores `e.value` points; an enemy explosion spawns.
+
+Only one tank triggers the mine (the first overlap found), but the blast damages all tanks in radius simultaneously.
+
+### Shockwave Animation
+
+`Shockwave` is a short-lived particle class stored in the shared `particles[]` array. It expands from radius 0 to `MINE_BLAST_R` (54 units) over 20 frames, then dies. It renders as two concentric expanding rings: a bright gold outer ring and a semi-transparent white inner ring, both fading as the radius grows.
+
+### Visual
+
+Each mine is drawn as a spiked circle:
+
+- Outer circle (diameter = `MINE_SIZE × 2`)
+- 8 radial spike lines from the circle edge to `1.7× radius`
+- Centre point dot
+- Stroke colour: yellow `#FFFF00` when idle; orange `#FF8800` when a tank is near (and blinking)
+
+### Radar
+
+Mines appear as 3px dots on the radar — yellow when idle, orange when a tank is in proximity.
+
+### Pure Logic Functions (`src/utils.js`)
+
+Mine geometry is extracted into three exported pure functions to support unit testing independently of p5:
+
+| Function | Purpose |
+|---|---|
+| `isTankNearMine(tx, ty, mx, my, proximityR)` | Returns `true` if tank centre is within proximity radius |
+| `isTankContactMine(tx, ty, tRadius, mx, my, mRadius)` | Returns `true` if tank and mine circles overlap (delegates to `circlesOverlap`) |
+| `isTankInBlast(tx, ty, mx, my, blastR)` | Returns `true` if tank centre is within blast radius |
+
+---
+
 ## Craters
 
 Craters are created at the exact position of any tank explosion (player or enemy). They are permanent terrain features within a wave.
@@ -215,8 +273,10 @@ All collision is **broadphase circle-circle** using squared distance (no sqrt in
 
 Two operations:
 
-- `circlesOverlap(ax, ay, ar, bx, by, br)` — boolean, used for bullet/tank hits
+- `circlesOverlap(ax, ay, ar, bx, by, br)` — boolean, used for bullet/tank hits and mine contact
 - `pushApart(mover, obstacle)` — resolves overlap by pushing `mover` along the collision normal; used for tanks vs obstacles and craters
+
+Mine collision is handled separately after all other checks (section 10 of `handleCollisions()`), using the extracted pure functions from `utils.js`.
 
 ---
 
@@ -257,6 +317,8 @@ The radar is a 105 × 105 pixel overlay in the top-right corner. It is fully tra
 | Patrolling enemies | 3px red dots                                                |
 | Alerted enemies    | 5px dots, alternating orange/red every 10 frames (blinking) |
 | Player             | 5px bright green dot + heading line                         |
+| Mines (idle)       | 3px yellow dots                                             |
+| Mines (proximity)  | 3px orange dots                                             |
 
 Scale: `RADAR_SCALE_X = RADAR_W / WORLD_W` (and Y equivalent), so every world position maps linearly to a radar pixel.
 

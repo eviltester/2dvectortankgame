@@ -49,7 +49,13 @@ import {
   Mine,
   Shockwave,
 } from './classes.js';
-import { circlesOverlap, pushApart } from './utils.js';
+import {
+  circlesOverlap,
+  pushApart,
+  isTankNearMine,
+  isTankContactMine,
+  isTankInBlast,
+} from './utils.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GLOBALS
@@ -569,38 +575,28 @@ function handleCollisions() {
     const liveTanks = [...(player.alive ? [player] : []), ...enemies.filter((e) => e.alive)];
 
     for (const tank of liveTanks) {
-      const dx = tank.x - mine.x;
-      const dy = tank.y - mine.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-
       // Proximity: flash warning when tank centre is within MINE_PROXIMITY_R
-      if (dist < MINE_PROXIMITY_R) mine.near = true;
+      if (isTankNearMine(tank.x, tank.y, mine.x, mine.y, MINE_PROXIMITY_R)) mine.near = true;
 
       // Contact: explode when tank edge touches mine
-      if (dist < mine.radius + tank.radius) {
+      if (isTankContactMine(tank.x, tank.y, tank.radius, mine.x, mine.y, mine.radius)) {
         mine.alive = false;
         // Shockwave expanding-ring animation
         particles.push(new Shockwave(mine.x, mine.y));
         spawnExplosion(mine.x, mine.y, CLR_MINE);
 
         // Blast: damage all tanks within MINE_BLAST_R of the mine centre
-        if (player.alive) {
-          const pdx = player.x - mine.x;
-          const pdy = player.y - mine.y;
-          if (pdx * pdx + pdy * pdy < MINE_BLAST_R * MINE_BLAST_R) {
-            const killed = player.hit();
-            if (killed) {
-              spawnExplosion(player.x, player.y, CLR_PRIMARY);
-              deadTimer = millis() + 2000;
-              gameState = player.lives > 0 ? STATE_DEAD : STATE_GAMEOVER;
-            }
+        if (player.alive && isTankInBlast(player.x, player.y, mine.x, mine.y, MINE_BLAST_R)) {
+          const killed = player.hit();
+          if (killed) {
+            spawnExplosion(player.x, player.y, CLR_PRIMARY);
+            deadTimer = millis() + 2000;
+            gameState = player.lives > 0 ? STATE_DEAD : STATE_GAMEOVER;
           }
         }
         for (const e of enemies) {
           if (!e.alive) continue;
-          const edx = e.x - mine.x;
-          const edy = e.y - mine.y;
-          if (edx * edx + edy * edy < MINE_BLAST_R * MINE_BLAST_R) {
+          if (isTankInBlast(e.x, e.y, mine.x, mine.y, MINE_BLAST_R)) {
             e.alive = false;
             player.score += e.value;
             spawnExplosion(e.x, e.y, CLR_ENEMY);

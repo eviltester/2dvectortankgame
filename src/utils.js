@@ -23,3 +23,44 @@ export function pushApart(mover, obstacle) {
     mover.y += (dy / d) * overlap;
   }
 }
+
+/**
+ * Returns true when a tank is close enough to a mine to trigger the proximity flash.
+ * @param {number} tankX
+ * @param {number} tankY
+ * @param {number} mineX
+ * @param {number} mineY
+ * @param {number} proximityR - MINE_PROXIMITY_R constant
+ */
+export function isTankNearMine(tankX, tankY, mineX, mineY, proximityR) {
+  const dx = tankX - mineX;
+  const dy = tankY - mineY;
+  return dx * dx + dy * dy < proximityR * proximityR;
+}
+
+/**
+ * Returns true when a tank's edge touches the mine (contact explosion trigger).
+ * @param {number} tankX
+ * @param {number} tankY
+ * @param {number} tankRadius
+ * @param {number} mineX
+ * @param {number} mineY
+ * @param {number} mineRadius - MINE_SIZE constant
+ */
+export function isTankContactMine(tankX, tankY, tankRadius, mineX, mineY, mineRadius) {
+  return circlesOverlap(tankX, tankY, tankRadius, mineX, mineY, mineRadius);
+}
+
+/**
+ * Returns true when a tank is within the mine's blast radius.
+ * @param {number} tankX
+ * @param {number} tankY
+ * @param {number} mineX
+ * @param {number} mineY
+ * @param {number} blastR - MINE_BLAST_R constant
+ */
+export function isTankInBlast(tankX, tankY, mineX, mineY, blastR) {
+  const dx = tankX - mineX;
+  const dy = tankY - mineY;
+  return dx * dx + dy * dy < blastR * blastR;
+}
