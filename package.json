@@ -1,0 +1,19 @@
+{
+  "name": "zone-of-battle-2d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "check": "vp check",
+    "test": "vp test",
+    "build": "vp build"
+  },
+  "dependencies": {
+    "p5": "^1.9.0"
+  },
+  "devDependencies": {
+    "vite-plus": "latest"
+  },
+  "packageManager": "npm@11.12.1"
+}

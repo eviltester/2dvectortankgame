@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__Claude_Preview__preview_start",
+      "Bash(npm install:*)",
+      "Bash(vp check:*)",
+      "Bash(echo \"PATH: $PATH\")",
+      "Bash(cmd.exe /c \"vp check\")",
+      "Bash(cmd.exe /c \"cd /d D:\\\\github\\\\2dvectortankgame && vp check 2>&1\")",
+      "Bash(powershell.exe -Command \"cd ''D:\\\\github\\\\2dvectortankgame''; vp check\")",
+      "Read(//c/Users/mr_ri/**)",
+      "Read(//c/Users/mr_ri/scoop/**)",
+      "Read(//c/Users/mr_ri/.local/bin//**)",
+      "Bash(powershell.exe -Command \"Get-Command vp -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source\")",
+      "Bash(npm run:*)",
+      "Bash(echo \"EXIT:$?\")"
+    ]
+  }
+}

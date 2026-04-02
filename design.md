@@ -21,23 +21,27 @@ Zone of Battle 2D is a top-down 2D tank combat game inspired by the classic Atar
 
 ## World
 
-| Property | Value | Notes |
-|---|---|---|
-| World size | 6000 × 6000 units | |
-| Viewport | 800 × 600 units | Camera-centred on player |
-| Sub-grid | 200-unit cells | Very faint, for spatial reference |
-| Section grid | 3 × 3 = 9 sections | Each section is 2000 × 2000 units |
+| Property     | Value                  | Notes                                  |
+| ------------ | ---------------------- | -------------------------------------- |
+| World size   | 6000 × 6000 units      |                                        |
+| Viewport     | 800 × 600 units        | Camera-centred on player               |
+| Sub-grid     | 200-unit cells         | Very faint, for spatial reference      |
+| Section grid | 3 × 3 = 9 sections     | Each section is 2000 × 2000 units      |
 | World border | Bright green rectangle | Hard boundary; tanks are clamped to it |
 
 ### Camera
+
 The camera uses a p5 matrix transform: `translate(VIEWPORT_W/2 - cam.x, VIEWPORT_H/2 - cam.y)` pushed inside `push()`/`pop()`. All world entities draw at raw world coordinates and the matrix handles the viewport offset. Screen-space elements (HUD, radar) are drawn after `pop()`.
 
 ### Ground Grid
+
 Two levels of grid are drawn each frame, both frustum-bounded so only visible lines are emitted:
+
 1. **Sub-grid** (200 units, very dim green) — gives the player a sense of movement speed
 2. **Section boundaries** (2000 units, medium green) — show the 3×3 patrol zones
 
 ### Frustum Culling
+
 Before drawing any obstacle or enemy, `camera.isVisible(x, y, radius)` checks if the bounding circle intersects the viewport with a 50-unit margin. Only ~20 of 120 obstacles are drawn per frame.
 
 ---
@@ -46,17 +50,17 @@ Before drawing any obstacle or enemy, `camera.isVisible(x, y, radius)` checks if
 
 All game elements are rendered as wireframe outlines. The colour palette:
 
-| Element | Colour | Notes |
-|---|---|---|
-| Background | `#000000` black | |
-| Player tank | `#00FF41` bright green | Also used for HUD and player bullets |
-| Enemy tank (patrolling) | `#FF4444` red | |
-| Enemy tank (alerted) | `#FF8800` orange | Changes when enemy enters hunt state |
-| Obstacles | `#00AA2A` dim green | |
-| Craters | `#5A3800` dark amber | Scorched earth appearance |
-| Enemy bullets | `#FF4444` red | Same colour as enemy tank |
-| Ground grid | `rgb(8,60,8)` | Near-invisible |
-| Section lines | `rgb(0,100,0)` | Visible but not distracting |
+| Element                 | Colour                 | Notes                                |
+| ----------------------- | ---------------------- | ------------------------------------ |
+| Background              | `#000000` black        |                                      |
+| Player tank             | `#00FF41` bright green | Also used for HUD and player bullets |
+| Enemy tank (patrolling) | `#FF4444` red          |                                      |
+| Enemy tank (alerted)    | `#FF8800` orange       | Changes when enemy enters hunt state |
+| Obstacles               | `#00AA2A` dim green    |                                      |
+| Craters                 | `#5A3800` dark amber   | Scorched earth appearance            |
+| Enemy bullets           | `#FF4444` red          | Same colour as enemy tank            |
+| Ground grid             | `rgb(8,60,8)`          | Near-invisible                       |
+| Section lines           | `rgb(0,100,0)`         | Visible but not distracting          |
 
 Stroke weights: tanks = 2px, bullets = 1.5px, obstacles = 1.5px, radar = 1px.
 
@@ -74,6 +78,7 @@ Stroke weights: tanks = 2px, bullets = 1.5px, obstacles = 1.5px, radar = 1px.
 - **Visual:** wireframe rectangle body + turret circle + barrel line + tread tick marks
 
 ### Drawing Layer Order (world space)
+
 1. Ground grid
 2. Craters
 3. Obstacles
@@ -124,9 +129,9 @@ While patrolling, a faint wireframe cone (two lines + an arc) is drawn showing t
 
 ```js
 const scout = new Enemy(x, y, col, row);
-scout.fovAngle = Math.PI / 2;  // 180° total — wide-angle scanner
-scout.fovRange = 500;           // sees much further
-scout.fireRateMs = 3500;        // but shoots slowly
+scout.fovAngle = Math.PI / 2; // 180° total — wide-angle scanner
+scout.fovRange = 500; // sees much further
+scout.fireRateMs = 3500; // but shoots slowly
 ```
 
 ---
@@ -141,6 +146,7 @@ scout.fireRateMs = 3500;        // but shoots slowly
   - Colour matches the firing tank (green for player, red for enemy)
 
 ### Bullet Collision Rules
+
 - Player bullets **kill enemies** (circle-circle broadphase, radius 4 for bullet)
 - Enemy bullets **damage the player** (skipped while player is invincible)
 - All bullets are **destroyed by obstacles** (spawn a small spark on impact)
@@ -152,11 +158,11 @@ scout.fireRateMs = 3500;        // but shoots slowly
 
 120 obstacles are generated once per game and persist for its entire duration. Three wireframe types:
 
-| Type | Description |
-|---|---|
-| Pyramid | Triangle base + lines to a foreshortened centre apex + inner triangle |
-| Pillar | Two concentric rectangles with diagonal corner connectors |
-| Rock | 7-vertex irregular polygon; vertex radii are seeded from position so the shape is consistent frame-to-frame without storing state |
+| Type    | Description                                                                                                                       |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Pyramid | Triangle base + lines to a foreshortened centre apex + inner triangle                                                             |
+| Pillar  | Two concentric rectangles with diagonal corner connectors                                                                         |
+| Rock    | 7-vertex irregular polygon; vertex radii are seeded from position so the shape is consistent frame-to-frame without storing state |
 
 **Generation:** rejection sampling. Each candidate position is rejected if it is within `OBSTACLE_MIN_PLAYER_DIST` (200 units) of the world centre, or within `OBSTACLE_MAX_SIZE × 2.8` of another obstacle. Up to 12× attempts per obstacle.
 
@@ -189,11 +195,11 @@ Section boundaries are drawn as medium-brightness green lines on the world and a
 
 ## Waves
 
-| Property | Value |
-|---|---|
-| Wave 1 enemies | 5 |
-| Increment per wave | +2 |
-| Inter-wave pause | 200 frames (~3.3 s at 60 fps) |
+| Property           | Value                         |
+| ------------------ | ----------------------------- |
+| Wave 1 enemies     | 5                             |
+| Increment per wave | +2                            |
+| Inter-wave pause   | 200 frames (~3.3 s at 60 fps) |
 
 Enemy score value increases by 50 per wave above wave 3.
 
@@ -208,6 +214,7 @@ Enemies are distributed across sections at spawn. The spawning loop avoids placi
 All collision is **broadphase circle-circle** using squared distance (no sqrt in the broadphase check). At maximum load (~20 enemies, 50 bullets, 120 obstacles, 30 craters) this is ~4000 pairs/frame, well within JavaScript's per-frame budget.
 
 Two operations:
+
 - `circlesOverlap(ax, ay, ar, bx, by, br)` — boolean, used for bullet/tank hits
 - `pushApart(mover, obstacle)` — resolves overlap by pushing `mover` along the collision normal; used for tanks vs obstacles and craters
 
@@ -217,15 +224,16 @@ Two operations:
 
 Drawn in screen space (after `camera.end()`). Monospace font throughout.
 
-| Element | Position | Content |
-|---|---|---|
-| Score | Top-left | Zero-padded to 7 digits |
-| Wave | Top-left | Current wave number |
-| Enemy count | Top-left | Remaining enemies this wave |
-| Lives | Top-left | Mini wireframe tank icons (one per life) |
+| Element       | Position      | Content                                           |
+| ------------- | ------------- | ------------------------------------------------- |
+| Score         | Top-left      | Zero-padded to 7 digits                           |
+| Wave          | Top-left      | Current wave number                               |
+| Enemy count   | Top-left      | Remaining enemies this wave                       |
+| Lives         | Top-left      | Mini wireframe tank icons (one per life)          |
 | Alert message | Bottom-centre | Flashing red, only shown when ≥1 enemy is alerted |
 
 **Alert messages** are chosen randomly from 8 variants on each new danger event (rising edge of `isAlerted()`), then held stable until the danger passes:
+
 - `! ALERT !`
 - `!! RED ALERT !!`
 - `!! INTRUDER ALERT !!`
@@ -241,14 +249,14 @@ Drawn in screen space (after `camera.end()`). Monospace font throughout.
 
 The radar is a 105 × 105 pixel overlay in the top-right corner. It is fully transparent (no background fill) so the live game world shows through it.
 
-| Element | Appearance |
-|---|---|
-| Border | Bright green 1px rectangle |
-| Section grid | Medium green lines dividing the radar into 3×3 |
-| Obstacles | 1.5px dim green dots |
-| Patrolling enemies | 3px red dots |
-| Alerted enemies | 5px dots, alternating orange/red every 10 frames (blinking) |
-| Player | 5px bright green dot + heading line |
+| Element            | Appearance                                                  |
+| ------------------ | ----------------------------------------------------------- |
+| Border             | Bright green 1px rectangle                                  |
+| Section grid       | Medium green lines dividing the radar into 3×3              |
+| Obstacles          | 1.5px dim green dots                                        |
+| Patrolling enemies | 3px red dots                                                |
+| Alerted enemies    | 5px dots, alternating orange/red every 10 frames (blinking) |
+| Player             | 5px bright green dot + heading line                         |
 
 Scale: `RADAR_SCALE_X = RADAR_W / WORLD_W` (and Y equivalent), so every world position maps linearly to a radar pixel.
 
@@ -284,13 +292,13 @@ Note: `STATE_DEAD` is defined but the current implementation goes directly to `S
 
 ### Keyboard
 
-| Key | Action |
-|---|---|
-| W / Up arrow | Move forward |
-| S / Down arrow | Move backward |
-| A / Left arrow | Rotate left |
-| D / Right arrow | Rotate right |
-| Space | Fire / start / restart |
+| Key             | Action                 |
+| --------------- | ---------------------- |
+| W / Up arrow    | Move forward           |
+| S / Down arrow  | Move backward          |
+| A / Left arrow  | Rotate left            |
+| D / Right arrow | Rotate right           |
+| Space           | Fire / start / restart |
 
 Arrow keys and Space have default browser scroll behaviour suppressed via `return false` in `keyPressed`.
 
@@ -298,14 +306,14 @@ Arrow keys and Space have default browser scroll behaviour suppressed via `retur
 
 Gamepad state is **polled each frame** via `navigator.getGamepads()` (the API does not fire events). The first connected gamepad is used. Gamepad inputs are ORed into the same `keys` object as the keyboard, so both work simultaneously.
 
-| Input | Action |
-|---|---|
-| Left stick (axes 0/1) | Move / rotate |
-| Right stick (axes 2/3) | Move / rotate (same as left stick) |
-| D-pad (buttons 12–15) | Move / rotate |
-| A / Cross (button 0) | Fire |
-| Right trigger / RT (button 7) | Fire |
-| Right bumper / RB (button 5) | Fire |
+| Input                           | Action                             |
+| ------------------------------- | ---------------------------------- |
+| Left stick (axes 0/1)           | Move / rotate                      |
+| Right stick (axes 2/3)          | Move / rotate (same as left stick) |
+| D-pad (buttons 12–15)           | Move / rotate                      |
+| A / Cross (button 0)            | Fire                               |
+| Right trigger / RT (button 7)   | Fire                               |
+| Right bumper / RB (button 5)    | Fire                               |
 | A / Cross on title or game-over | Start / restart (rising-edge only) |
 
 Deadzone: 0.2 on both sticks.
