@@ -5,14 +5,14 @@
   - tank controls left and right up/down control treads, left/right are turret rotation (gamepad only)
 - [x] add sound effects
 
-- [] acceleration and deceleration rather than just go/stop
+- [x] acceleration and deceleration rather than just go/stop
 
-- fill screen/full screen (scale to screen size)
+- [x] fill screen/full screen (scale to screen size)
 
 
 - alert zoom in modes
   - when in alert the enemies know exactly where player is (current)
-  - when in alert the enemies know where the player was when the alert was triggered (this should be the default)
+  - when in alert the enemies know where the player was when the alert was triggered (this should be the default) and then they try and find the player from there (hunting mode), but unless they see the player they don't know where he is, if they don't see the player after some time (like current) then they should give up and go back to patrolling
 
 
 

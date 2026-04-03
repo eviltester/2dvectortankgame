@@ -41,6 +41,8 @@ import {
   ENEMY_SCORE_VALUE,
   ENEMY_FIRE_ARC,
   ENEMY_ALERT_DURATION_MS,
+  ENEMY_ALERT_TRACK_MODE,
+  ENEMY_ALERT_TRACK_OMNISCIENT,
   ENEMY_MOVE_MODE,
   ENEMY_ACCEL,
   ENEMY_DECEL,
@@ -385,6 +387,9 @@ class Enemy extends Tank {
     // FOV detection – override these on individual instances to vary enemy types
     this.fovAngle = ENEMY_FOV_ANGLE; // half-angle of vision cone (radians)
     this.fovRange = ENEMY_FOV_RANGE; // max sight distance (world units)
+    this.alertTrackMode = ENEMY_ALERT_TRACK_MODE;
+    this.huntTargetX = x;
+    this.huntTargetY = y;
     this.movementProfile = {
       mode: ENEMY_MOVE_MODE,
       accel: ENEMY_ACCEL,
@@ -403,8 +408,10 @@ class Enemy extends Tank {
   }
 
   // Called by game.js when the player fires in this enemy's section.
-  alert() {
+  alert(playerX = this.huntTargetX, playerY = this.huntTargetY) {
     this.alertedUntil = millis() + ENEMY_ALERT_DURATION_MS;
+    this.huntTargetX = playerX;
+    this.huntTargetY = playerY;
   }
 
   isAlerted() {
@@ -420,13 +427,23 @@ class Enemy extends Tank {
     const dist = Math.sqrt(dx * dx + dy * dy);
     const angleToPlayer = Math.atan2(dy, dx);
 
-    // Alert via field-of-view detection
-    if (this._canSeePlayer(dist, angleToPlayer)) this.alert();
+    const canSeePlayer = this._canSeePlayer(dist, angleToPlayer);
+    if (canSeePlayer) {
+      this.alert(player.x, player.y);
+    } else if (this.alertTrackMode === ENEMY_ALERT_TRACK_OMNISCIENT && this.isAlerted()) {
+      this.huntTargetX = player.x;
+      this.huntTargetY = player.y;
+    }
+
+    const tdx = this.huntTargetX - this.x;
+    const tdy = this.huntTargetY - this.y;
+    const distToTarget = Math.sqrt(tdx * tdx + tdy * tdy);
+    const angleToTarget = Math.atan2(tdy, tdx);
 
     let fired = false;
     if (this.isAlerted()) {
       this.state = AI_ENGAGE;
-      fired = this._doEngage(dist, angleToPlayer, bullets);
+      fired = this._doEngage(distToTarget, angleToTarget, bullets, canSeePlayer);
     } else {
       this.state = AI_PATROL;
       this._doPatrol();
@@ -458,10 +475,10 @@ class Enemy extends Tank {
   }
 
   // Returns true if a bullet was fired.
-  _doEngage(dist, angleToPlayer, bullets) {
+  _doEngage(dist, angleToTarget, bullets, canSeePlayer) {
     if (dist > ENEMY_FIRE_RANGE) {
       // Close the gap
-      this._rotateToward(angleToPlayer, ENEMY_ROT_SPEED * 1.3);
+      this._rotateToward(angleToTarget, ENEMY_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
         Math.cos(this.angle) * ENEMY_SPEED,
         Math.sin(this.angle) * ENEMY_SPEED,
@@ -469,21 +486,21 @@ class Enemy extends Tank {
       return false;
     } else {
       // Aim and strafe
-      this._rotateToward(angleToPlayer, ENEMY_ROT_SPEED * 1.1);
+      this._rotateToward(angleToTarget, ENEMY_ROT_SPEED * 1.1);
       const ideal = ENEMY_FIRE_RANGE * 0.65;
       if (dist > ideal) {
         this.moveTowardVelocity(
-          Math.cos(angleToPlayer) * ENEMY_SPEED * 0.9,
-          Math.sin(angleToPlayer) * ENEMY_SPEED * 0.9,
+          Math.cos(angleToTarget) * ENEMY_SPEED * 0.9,
+          Math.sin(angleToTarget) * ENEMY_SPEED * 0.9,
         );
       } else {
-        const perp = angleToPlayer + Math.PI / 2;
+        const perp = angleToTarget + Math.PI / 2;
         this.moveTowardVelocity(
           Math.cos(perp) * ENEMY_SPEED * 0.55,
           Math.sin(perp) * ENEMY_SPEED * 0.55,
         );
       }
-      if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC) {
+      if (canSeePlayer && Math.abs(this._angleDiff(this.angle, angleToTarget)) < ENEMY_FIRE_ARC) {
         return this.tryFire(bullets, ENEMY_BULLET_SPEED, CLR_BULLET_ENE);
       }
       return false;
@@ -587,10 +604,10 @@ class Scout extends Enemy {
     }
   }
 
-  _doEngage(dist, angleToPlayer, bullets) {
+  _doEngage(dist, angleToTarget, bullets, canSeePlayer) {
     const fireRange = ENEMY_FIRE_RANGE * 0.75;
     if (dist > fireRange) {
-      this._rotateToward(angleToPlayer, SCOUT_ROT_SPEED * 1.3);
+      this._rotateToward(angleToTarget, SCOUT_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
         Math.cos(this.angle) * SCOUT_SPEED,
         Math.sin(this.angle) * SCOUT_SPEED,
@@ -598,10 +615,10 @@ class Scout extends Enemy {
       return false;
     }
     // Circle the player at high speed
-    this._rotateToward(angleToPlayer, SCOUT_ROT_SPEED * 1.1);
-    const perp = angleToPlayer + Math.PI / 2;
+    this._rotateToward(angleToTarget, SCOUT_ROT_SPEED * 1.1);
+    const perp = angleToTarget + Math.PI / 2;
     this.moveTowardVelocity(Math.cos(perp) * SCOUT_SPEED * 0.9, Math.sin(perp) * SCOUT_SPEED * 0.9);
-    if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC) {
+    if (canSeePlayer && Math.abs(this._angleDiff(this.angle, angleToTarget)) < ENEMY_FIRE_ARC) {
       return this.tryFire(bullets, ENEMY_BULLET_SPEED, CLR_BULLET_ENE);
     }
     return false;
@@ -687,9 +704,9 @@ class HeavyTank extends Enemy {
     }
   }
 
-  _doEngage(dist, angleToPlayer, bullets) {
+  _doEngage(dist, angleToTarget, bullets, canSeePlayer) {
     if (dist > ENEMY_FIRE_RANGE * 1.1) {
-      this._rotateToward(angleToPlayer, HEAVY_ROT_SPEED * 1.3);
+      this._rotateToward(angleToTarget, HEAVY_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
         Math.cos(this.angle) * HEAVY_SPEED,
         Math.sin(this.angle) * HEAVY_SPEED,
@@ -697,16 +714,19 @@ class HeavyTank extends Enemy {
       return false;
     }
     // Advance to optimal range, then fire spread
-    this._rotateToward(angleToPlayer, HEAVY_ROT_SPEED * 1.1);
+    this._rotateToward(angleToTarget, HEAVY_ROT_SPEED * 1.1);
     if (dist > ENEMY_FIRE_RANGE * 0.8) {
       this.moveTowardVelocity(
-        Math.cos(angleToPlayer) * HEAVY_SPEED * 0.9,
-        Math.sin(angleToPlayer) * HEAVY_SPEED * 0.9,
+        Math.cos(angleToTarget) * HEAVY_SPEED * 0.9,
+        Math.sin(angleToTarget) * HEAVY_SPEED * 0.9,
       );
     } else {
       this.moveTowardVelocity(0, 0);
     }
-    if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC * 1.2) {
+    if (
+      canSeePlayer &&
+      Math.abs(this._angleDiff(this.angle, angleToTarget)) < ENEMY_FIRE_ARC * 1.2
+    ) {
       return this._tryFireSpread(bullets);
     }
     return false;

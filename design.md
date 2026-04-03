@@ -136,7 +136,7 @@ Each enemy has two states:
 
 **`AI_PATROL`** — enemy has no knowledge of the player. It navigates to a series of random waypoints within its assigned section. When a waypoint is reached (within 40 units), a new random waypoint is chosen. The enemy stays within its section boundary during patrol. Speed is 85% of full speed.
 
-**`AI_ENGAGE`** — enemy knows the player's position and actively hunts. It closes the gap at full speed until within `ENEMY_FIRE_RANGE`, then strafes perpendicularly to maintain a comfortable fighting distance (~65% of fire range). It only fires when aimed within `ENEMY_FIRE_ARC` of the player.
+**`AI_ENGAGE`** — enemy hunts the alert target. By default this is the **last seen player position** (or alert trigger location), not omniscient tracking. It closes the gap until within `ENEMY_FIRE_RANGE`, then strafes around that target area. It only fires when it currently has line-of-sight/FOV sighting of the player and is aimed within `ENEMY_FIRE_ARC`.
 
 ### Alert System
 
@@ -148,7 +148,12 @@ Enemies transition from `AI_PATROL` to `AI_ENGAGE` via two triggers:
    - Distance ≤ `fovRange` (default 300 units)
    - Angle between enemy facing and direction-to-player ≤ `fovAngle` (default 60°, giving a 120° total cone)
 
-The alert timer is a millisecond timestamp (`alertedUntil = millis() + duration`), so it is frame-rate independent. Continued shooting in the same section resets the timer.
+The alert timer is a millisecond timestamp (`alertedUntil = millis() + duration`), so it is frame-rate independent. Continued shooting in the same section resets the timer and refreshes hunt target to the trigger location. If the enemy does not re-acquire the player before the timer expires, it gives up and returns to patrol.
+
+Alert tracking is configurable via `ENEMY_ALERT_TRACK_MODE`:
+
+- `last_seen` (default): hunt last known position
+- `omniscient`: continuously track current player position while alerted (legacy behavior)
 
 ### FOV Cone Visualisation
 

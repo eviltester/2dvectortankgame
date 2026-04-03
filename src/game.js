@@ -1523,7 +1523,7 @@ function alertEnemiesInSection(x, y) {
   const { col, row } = getSectionCoords(x, y);
   for (const e of enemies) {
     if (e.alive && e.section.col === col && e.section.row === row) {
-      e.alert();
+      e.alert(x, y);
     }
   }
   for (const b of bunkers) {
