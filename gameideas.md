@@ -1,6 +1,7 @@
 - more control options
   - [x] fixed turret
   - [x] rotate turret separate from movement
+  - [x] rotate turret gradually back to start
   - tank controls left and right up/down control treads, left/right are turret rotation (gamepad only)
 
 - alert zoom in modes
@@ -9,7 +10,7 @@
 
 - acceleration and deceleration rather than just go/stop
 
-- [] add sound effects
+- [x] add sound effects
 
 - configurable screen sizes - fill screen/full screen (scale to screen size)
 - zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)

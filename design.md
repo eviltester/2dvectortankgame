@@ -613,18 +613,18 @@ The turret can rotate a full 360° and is clamped to `[-PI, PI]` each frame via 
 
 #### Keyboard (Rotating Turret mode)
 
-| Key               | Action                     |
-| ----------------- | -------------------------- |
-| W / Up            | Move forward               |
-| S / Down          | Move backward              |
-| A / Left          | Rotate hull left           |
-| D / Right         | Rotate hull right          |
-| Shift + A / Left  | Rotate turret left         |
-| Shift + D / Right | Rotate turret right        |
-| Shift + W / Up    | Reset turret to face front |
-| Space             | Fire                       |
+| Key               | Action                               |
+| ----------------- | ------------------------------------ |
+| W / Up            | Move forward                         |
+| S / Down          | Move backward                        |
+| A / Left          | Rotate hull left                     |
+| D / Right         | Rotate hull right                    |
+| Shift + A / Left  | Rotate turret left                   |
+| Shift + D / Right | Rotate turret right                  |
+| Shift + W / Up    | Gradually reset turret to face front |
+| Space             | Fire                                 |
 
-When Shift is held, hull rotation (A/D) and forward movement (W) are suppressed so only the turret moves. Reverse (S) still works with Shift held.
+When Shift is held, hull rotation (A/D) is suppressed so A/D control the turret. If a reset-to-front is triggered, the turret auto-rotates toward front at the normal turret rotation speed using the shortest path. Manual turret input (Shift + A/D) cancels that auto-reset immediately.
 
 #### Gamepad (Rotating Turret mode)
 

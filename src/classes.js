@@ -230,6 +230,7 @@ class Player extends Tank {
     this.invincible = 0;
     this.fireRateMs = PLAYER_FIRE_RATE_MS;
     this.turretAngle = 0; // offset from body angle; 0 = locked to hull
+    this._turretAutoReset = false;
   }
 
   // The actual direction bullets travel (and where the barrel points).
@@ -258,9 +259,22 @@ class Player extends Tank {
     bulletSpeed = BULLET_SPEED,
   ) {
     // Turret rotation — only active in ROTATING TURRET mode (keys set by game.js).
-    if (keys.turretLeft) this.turretAngle -= PLAYER_TURRET_ROT_SPEED;
-    if (keys.turretRight) this.turretAngle += PLAYER_TURRET_ROT_SPEED;
-    if (keys.turretReset) this.turretAngle = 0;
+    if (keys.turretLeft || keys.turretRight) {
+      this._turretAutoReset = false;
+      if (keys.turretLeft) this.turretAngle -= PLAYER_TURRET_ROT_SPEED;
+      if (keys.turretRight) this.turretAngle += PLAYER_TURRET_ROT_SPEED;
+    } else {
+      if (keys.turretReset) this._turretAutoReset = true;
+      if (this._turretAutoReset) {
+        const resetDiff = normaliseAngle(-this.turretAngle);
+        if (Math.abs(resetDiff) <= PLAYER_TURRET_ROT_SPEED) {
+          this.turretAngle = 0;
+          this._turretAutoReset = false;
+        } else {
+          this.turretAngle += Math.sign(resetDiff) * PLAYER_TURRET_ROT_SPEED;
+        }
+      }
+    }
     this.turretAngle = normaliseAngle(this.turretAngle);
 
     if (keys.left) this.angle -= PLAYER_ROT_SPEED;
@@ -306,6 +320,7 @@ class Player extends Tank {
     this.y = WORLD_H / 2;
     this.angle = 0;
     this.turretAngle = 0; // snap turret back to front on respawn
+    this._turretAutoReset = false;
     this.invincible = PLAYER_INVINCIBLE;
     this.alive = true;
   }
