@@ -19,7 +19,7 @@ Zone of Battle 2D is a top-down 2D tank combat game inspired by the classic Atar
 
 ### Responsive Canvas
 
-The game canvas uses a responsive square display size: the canvas element is styled to `min(window.innerWidth, window.innerHeight)` and updated on browser resize. This guarantees the largest square that fits the browser at all times; in landscape, the square is height-bound and remains centered.
+The game uses a square viewport and responsive square display size. The internal render viewport is `800 × 800`, and the canvas element is styled to `min(window.innerWidth, window.innerHeight)` on setup and browser resize. This guarantees the largest square that fits the browser at all times; in landscape, the square is height-bound and remains centered.
 
 ---
 
@@ -28,7 +28,7 @@ The game canvas uses a responsive square display size: the canvas element is sty
 | Property     | Value                  | Notes                                  |
 | ------------ | ---------------------- | -------------------------------------- |
 | World size   | 6000 × 6000 units      |                                        |
-| Viewport     | 800 × 600 units        | Camera-centred on player               |
+| Viewport     | 800 × 800 units        | Camera-centred on player               |
 | Sub-grid     | 200-unit cells         | Very faint, for spatial reference      |
 | Section grid | 3 × 3 = 9 sections     | Each section is 2000 × 2000 units      |
 | World border | Bright green rectangle | Hard boundary; tanks are clamped to it |

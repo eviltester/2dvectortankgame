@@ -2,7 +2,7 @@
 export const WORLD_W = 6000;
 export const WORLD_H = 6000;
 export const VIEWPORT_W = 800;
-export const VIEWPORT_H = 600;
+export const VIEWPORT_H = 800;
 
 // ── World sections (3×3 grid, enemies patrol their own section) ──────────────
 export const SECTION_COLS = 3;
