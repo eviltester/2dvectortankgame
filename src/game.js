@@ -130,6 +130,7 @@ let _lastMineBeepMs = 0;
 let _enemySoundsThisFrame = 0;
 let _prevDpadUp = false;
 let _prevDpadDown = false;
+let _shiftWLastMs = 0; // timestamp of last Shift+W press (double-tap turret reset)
 
 // ── Danger alert messages ─────────────────────────────────────────────────
 const DANGER_MESSAGES = [
@@ -221,16 +222,17 @@ function draw() {
   // This avoids stuck-key bugs caused by keyReleased not firing reliably in
   // iframe/preview environments. keyIsDown() is focus-aware and maintained by p5.
   keys.fire = keyIsDown(32); // SPACE — polled so it can't get stuck across state transitions
-  // In ROTATING TURRET mode, Shift+A/D/W controls the turret independently.
+  // In ROTATING TURRET mode, Shift+A/D rotates the turret; W/S movement still works.
+  // turretReset is a one-shot flag set by double-tap Shift+W in keyPressed() — never polled.
   const _shiftHeld = controlMode === CTRL_ROTATING && keyIsDown(SHIFT);
   if (_shiftHeld) {
-    keys.left = false;
+    keys.up = keyIsDown(UP_ARROW) || keyIsDown(87); // movement still active
+    keys.down = keyIsDown(DOWN_ARROW) || keyIsDown(83);
+    keys.left = false; // hull rotation suppressed while turret keys active
     keys.right = false;
-    keys.up = false;
-    keys.down = keyIsDown(DOWN_ARROW) || keyIsDown(83); // reverse still works with Shift
     keys.turretLeft = keyIsDown(LEFT_ARROW) || keyIsDown(65);
     keys.turretRight = keyIsDown(RIGHT_ARROW) || keyIsDown(68);
-    keys.turretReset = keyIsDown(UP_ARROW) || keyIsDown(87);
+    // turretReset: leave as-is — set by double-tap in keyPressed(), cleared when Shift released
   } else {
     keys.up = keyIsDown(UP_ARROW) || keyIsDown(87); // UP or W
     keys.down = keyIsDown(DOWN_ARROW) || keyIsDown(83); // DOWN or S
@@ -365,7 +367,7 @@ function drawControls() {
     text('S / DOWN           MOVE BACKWARD', cx, VIEWPORT_H * 0.645);
     text('A / D              ROTATE TANK', cx, VIEWPORT_H * 0.71);
     text('SHIFT + A / D      ROTATE TURRET', cx, VIEWPORT_H * 0.775);
-    text('SHIFT + W          RESET TURRET TO FRONT', cx, VIEWPORT_H * 0.84);
+    text('SHIFT+W x2         RESET TURRET TO FRONT', cx, VIEWPORT_H * 0.84);
     text('SPACE              FIRE', cx, VIEWPORT_H * 0.905);
   }
 
@@ -1648,6 +1650,20 @@ function pollGamepad() {
 // ═══════════════════════════════════════════════════════════════════════════
 function keyPressed() {
   sound.resume(); // unlock AudioContext on first gesture
+
+  // Rotating Turret: double-tap Shift+W resets turret to face front
+  if (
+    controlMode === CTRL_ROTATING &&
+    keyIsDown(SHIFT) &&
+    (keyCode === UP_ARROW || keyCode === 87)
+  ) {
+    const now = millis();
+    if (now - _shiftWLastMs < 400) {
+      keys.turretReset = true; // consumed by Player.handleInput() this frame
+    }
+    _shiftWLastMs = now;
+  }
+
   // All key state (including fire) is polled via keyIsDown() in draw().
   // keyPressed is only needed for one-shot navigation/action events.
 
