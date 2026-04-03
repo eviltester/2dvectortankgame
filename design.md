@@ -207,7 +207,7 @@ A `MuzzleFlash` particle is pushed into the shared `particles[]` array whenever 
 | Pillar  | Two concentric rectangles with diagonal corner connectors                                                                         |
 | Rock    | 7-vertex irregular polygon; vertex radii are seeded from position so the shape is consistent frame-to-frame without storing state |
 
-**Generation:** rejection sampling. Each candidate position is rejected if it is within `OBSTACLE_MIN_PLAYER_DIST` (200 units) of the world centre, or within `OBSTACLE_MAX_SIZE × 2.8` of another obstacle. Up to 12× attempts per obstacle.
+**Generation:** rejection sampling. Each candidate position is rejected if it is within `OBSTACLE_MIN_PLAYER_DIST` (200 units) of the world centre, within `OBSTACLE_MAX_SIZE × 2.8` of another obstacle, or inside bunker/base clearance space. Up to 12× attempts per obstacle.
 
 **Collision:** circle broadphase (`radius = size × 0.85`). Tanks are pushed apart from obstacles using a simple overlap-resolution vector. Craters use identical collision logic.
 
@@ -234,16 +234,16 @@ Opacity is computed by the pure function `obstacleOpacity(hp, maxHp)` → `0.35 
 
 10 mines are randomly placed once per game and persist for its entire duration (they are not reset between waves).
 
-| Property             | Value                                                                                                 |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
-| Count                | 10                                                                                                    |
-| Radius               | 8 units (contact + drawing)                                                                           |
-| Proximity trigger    | Any tank centre within `MINE_SIZE × 10` (80 u)                                                        |
-| Contact trigger      | `circlesOverlap(tank, mine)` — edge touches edge                                                      |
-| Blast radius         | `PLAYER_SIZE × 3` = 54 units                                                                          |
-| Bullet interaction   | None — bullets pass through mines                                                                     |
-| Push-apart           | None — tanks walk over/onto them                                                                      |
-| Placement exclusions | Same rejection rules as obstacles (200-unit clear zone around world centre; not stacked on obstacles) |
+| Property             | Value                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Count                | 10                                                                                                                                      |
+| Radius               | 8 units (contact + drawing)                                                                                                             |
+| Proximity trigger    | Any tank centre within `MINE_SIZE × 10` (80 u)                                                                                          |
+| Contact trigger      | `circlesOverlap(tank, mine)` — edge touches edge                                                                                        |
+| Blast radius         | `PLAYER_SIZE × 3` = 54 units                                                                                                            |
+| Bullet interaction   | None — bullets pass through mines                                                                                                       |
+| Push-apart           | None — tanks walk over/onto them                                                                                                        |
+| Placement exclusions | Same rejection rules as obstacles (200-unit clear zone around world centre; not stacked on obstacles; not inside bunker/base clearance) |
 
 ### Behaviour
 
@@ -335,6 +335,7 @@ Two operations:
 - `circlesOverlap(ax, ay, ar, bx, by, br)` — boolean, used for bullet/tank hits and mine contact
 - `pushApart(mover, obstacle)` — resolves overlap by pushing `mover` along the collision normal; used for tanks vs obstacles and craters
 - `separateSolidCircles(a, b)` — resolves overlap by separating both circles equally; used for solid tank-vs-tank body blocking (player/enemy and enemy/enemy)
+- `pushCircleOutOfSquare(mover, square)` — resolves circle-vs-AABB overlap; used for solid square bunker collisions so tanks cannot clip through bunker corners
 
 Mine collision is handled separately after all other checks (section 10 of `handleCollisions()`), using the extracted pure functions from `utils.js`.
 
@@ -458,7 +459,7 @@ The shop cursor is drawn as a `>` indicator; purchased upgrades show their curre
 
 ## Turrets
 
-6 turrets are placed on the map at game start alongside obstacles (permanent, not reset between waves). A `Turret` is a stationary gun emplacement — it rotates to track the player and fires enemy-coloured bullets in any direction.
+6 turrets are placed on the map at game start alongside obstacles (permanent, not reset between waves). A `Turret` is a stationary gun emplacement — it rotates to track the player and fires enemy-coloured bullets in any direction. Turret placement excludes bunker/base clearance areas.
 
 | Property       | Value                                      |
 | -------------- | ------------------------------------------ |

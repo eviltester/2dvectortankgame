@@ -45,6 +45,24 @@ export function inSameSection(ax, ay, bx, by, sectionW, sectionH, cols, rows) {
 }
 
 /**
+ * Returns true if point (x, y) lies within any circle radius plus extra clearance.
+ * Circle entries must contain { x, y, radius }.
+ * @param {number} x
+ * @param {number} y
+ * @param {Array<{x:number,y:number,radius:number}>} circles
+ * @param {number} clearance
+ * @returns {boolean}
+ */
+export function isNearAnyCircle(x, y, circles, clearance = 0) {
+  return circles.some((c) => {
+    const dx = x - c.x;
+    const dy = y - c.y;
+    const minR = c.radius + clearance;
+    return dx * dx + dy * dy < minR * minR;
+  });
+}
+
+/**
  * Returns true if two circles overlap (strictly, not just touching).
  */
 export function circlesOverlap(ax, ay, ar, bx, by, br) {
@@ -99,6 +117,53 @@ export function separateSolidCircles(a, b) {
   a.y += ny * half;
   b.x -= nx * half;
   b.y -= ny * half;
+}
+
+/**
+ * Pushes a circular mover out of an axis-aligned square (solid bunker footprint).
+ * Mutates mover.x and mover.y in place.
+ * @param {{x:number,y:number,radius:number}} mover
+ * @param {{x:number,y:number,size:number}} square - square centre + half-side-length in `size`
+ */
+export function pushCircleOutOfSquare(mover, square) {
+  const lx = mover.x - square.x;
+  const ly = mover.y - square.y;
+  const half = square.size;
+  const r = mover.radius;
+
+  // If centre is inside the square footprint, push toward nearest side.
+  if (Math.abs(lx) <= half && Math.abs(ly) <= half) {
+    const px = half + r - Math.abs(lx);
+    const py = half + r - Math.abs(ly);
+    if (px < py) {
+      mover.x += (lx >= 0 ? 1 : -1) * px;
+    } else {
+      mover.y += (ly >= 0 ? 1 : -1) * py;
+    }
+    return;
+  }
+
+  // Outside centre: test circle overlap against nearest point on square.
+  const nx = Math.max(-half, Math.min(half, lx));
+  const ny = Math.max(-half, Math.min(half, ly));
+  const dx = lx - nx;
+  const dy = ly - ny;
+  const distSq = dx * dx + dy * dy;
+  if (distSq >= r * r) return;
+
+  const d = Math.sqrt(distSq);
+  if (d > 0) {
+    const push = r - d;
+    mover.x += (dx / d) * push;
+    mover.y += (dy / d) * push;
+    return;
+  }
+
+  // Degenerate fallback when exactly on a corner/edge sample.
+  const px = half + r - Math.abs(lx);
+  const py = half + r - Math.abs(ly);
+  if (px < py) mover.x += (lx >= 0 ? 1 : -1) * px;
+  else mover.y += (ly >= 0 ? 1 : -1) * py;
 }
 
 /**

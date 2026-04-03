@@ -16,8 +16,10 @@ import {
   obstacleOpacity,
   normaliseAngle,
   separateSolidCircles,
+  pushCircleOutOfSquare,
   sectionAt,
   inSameSection,
+  isNearAnyCircle,
 } from '../utils.js';
 
 // ─── circlesOverlap ──────────────────────────────────────────────────────────
@@ -98,6 +100,33 @@ describe('separateSolidCircles', () => {
   });
 });
 
+describe('pushCircleOutOfSquare', () => {
+  it('pushes a circle center inside square out to nearest face', () => {
+    const mover = { x: 1, y: 0, radius: 5 };
+    const square = { x: 0, y: 0, size: 10 };
+    pushCircleOutOfSquare(mover, square);
+    expect(mover.x).toBeCloseTo(15);
+    expect(mover.y).toBeCloseTo(0);
+  });
+
+  it('pushes circle away from square corner when clipping diagonally', () => {
+    const mover = { x: 12, y: 12, radius: 5 };
+    const square = { x: 0, y: 0, size: 10 };
+    pushCircleOutOfSquare(mover, square);
+    const dx = mover.x - 10;
+    const dy = mover.y - 10;
+    expect(Math.sqrt(dx * dx + dy * dy)).toBeCloseTo(5);
+  });
+
+  it('does not move mover when already clear of square', () => {
+    const mover = { x: 40, y: 0, radius: 5 };
+    const square = { x: 0, y: 0, size: 10 };
+    pushCircleOutOfSquare(mover, square);
+    expect(mover.x).toBe(40);
+    expect(mover.y).toBe(0);
+  });
+});
+
 describe('sectionAt', () => {
   it('returns section indices from world position', () => {
     expect(sectionAt(100, 100, 2000, 2000, 3, 3)).toEqual({ col: 0, row: 0 });
@@ -117,6 +146,22 @@ describe('inSameSection', () => {
 
   it('returns false when points are in different sections', () => {
     expect(inSameSection(100, 100, 2001, 100, 2000, 2000, 3, 3)).toBe(false);
+  });
+});
+
+describe('isNearAnyCircle', () => {
+  const circles = [{ x: 100, y: 100, radius: 20 }];
+
+  it('returns true when point is inside radius+clearance', () => {
+    expect(isNearAnyCircle(120, 100, circles, 10)).toBe(true);
+  });
+
+  it('returns false when point is outside radius+clearance', () => {
+    expect(isNearAnyCircle(200, 100, circles, 10)).toBe(false);
+  });
+
+  it('returns false for empty circle list', () => {
+    expect(isNearAnyCircle(120, 100, [], 10)).toBe(false);
   });
 });
 

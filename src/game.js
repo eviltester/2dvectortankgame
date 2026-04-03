@@ -76,6 +76,7 @@ import {
 import {
   circlesOverlap,
   pushApart,
+  pushCircleOutOfSquare,
   separateSolidCircles,
   isTankNearMine,
   isTankContactMine,
@@ -84,6 +85,7 @@ import {
   isHighScore,
   pickEnemyType,
   sectionAt,
+  isNearAnyCircle,
 } from './utils.js';
 import {
   enemyShotSoundTypeForShooter,
@@ -1027,7 +1029,7 @@ function handleCollisions() {
   // 8. Player vs bunkers (push apart)
   for (const bunk of bunkers) {
     if (!bunk.alive) continue;
-    pushApart(player, bunk);
+    pushCircleOutOfSquare(player, bunk);
   }
 
   // 9. Enemies vs bunkers (push apart)
@@ -1035,7 +1037,7 @@ function handleCollisions() {
     if (!e.alive) continue;
     for (const bunk of bunkers) {
       if (!bunk.alive) continue;
-      pushApart(e, bunk);
+      pushCircleOutOfSquare(e, bunk);
     }
   }
 
@@ -1434,6 +1436,7 @@ function generateBunkers() {
 function generateObstacles() {
   const obs = [];
   const margin = OBSTACLE_SPAWN_MARGIN;
+  const BUNKER_CLEARANCE = OBSTACLE_MAX_SIZE + 14;
   let attempts = 0;
 
   while (obs.length < OBSTACLE_COUNT && attempts < OBSTACLE_COUNT * 12) {
@@ -1445,6 +1448,9 @@ function generateObstacles() {
     const dxC = x - WORLD_W / 2;
     const dyC = y - WORLD_H / 2;
     if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
+
+    // Keep base footprints clear of landscape features.
+    if (isNearAnyCircle(x, y, bunkers, BUNKER_CLEARANCE)) continue;
 
     // Avoid stacking
     const tooClose = obs.some((o) => {
@@ -1575,6 +1581,7 @@ function spawnPowerups() {
 function generateTurrets() {
   const arr = [];
   const margin = OBSTACLE_SPAWN_MARGIN + 60;
+  const BUNKER_CLEARANCE = 70;
   let attempts = 0;
   while (arr.length < TURRET_COUNT && attempts < TURRET_COUNT * 30) {
     attempts++;
@@ -1593,6 +1600,7 @@ function generateTurrets() {
         const dy = y - o.y;
         return dx * dx + dy * dy < 100 * 100;
       }) ||
+      isNearAnyCircle(x, y, bunkers, BUNKER_CLEARANCE) ||
       arr.some((t) => {
         const dx = x - t.x;
         const dy = y - t.y;
@@ -1611,6 +1619,7 @@ function generateTurrets() {
 function generateMines() {
   const arr = [];
   const margin = OBSTACLE_SPAWN_MARGIN;
+  const BUNKER_CLEARANCE = 60;
   let attempts = 0;
   while (arr.length < MINE_COUNT && attempts < MINE_COUNT * 20) {
     attempts++;
@@ -1621,6 +1630,9 @@ function generateMines() {
     const dxC = x - WORLD_W / 2;
     const dyC = y - WORLD_H / 2;
     if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
+
+    // Bases and mines should not overlap.
+    if (isNearAnyCircle(x, y, bunkers, BUNKER_CLEARANCE)) continue;
 
     // Don't place on top of existing obstacles
     const tooClose = obstacles.some((o) => {
@@ -1657,9 +1669,9 @@ function initGame(startWave = 1) {
   _lastScoreIsHigh = false;
   player = new Player(WORLD_W / 2, WORLD_H / 2);
   if (startWave > 1) player.score = startWave * 150;
+  bunkers = generateBunkers();
   obstacles = generateObstacles();
   turrets = generateTurrets(); // called after obstacles so placement can avoid them
-  bunkers = generateBunkers();
   mines = generateMines(); // called after obstacles so placement can avoid them
   camera.follow(player.x, player.y);
   spawnWave(wave);
