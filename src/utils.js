@@ -10,6 +10,41 @@ export function normaliseAngle(a) {
 }
 
 /**
+ * Returns the clamped section coordinates for a world position.
+ * @param {number} x
+ * @param {number} y
+ * @param {number} sectionW
+ * @param {number} sectionH
+ * @param {number} cols
+ * @param {number} rows
+ * @returns {{col:number,row:number}}
+ */
+export function sectionAt(x, y, sectionW, sectionH, cols, rows) {
+  return {
+    col: Math.max(0, Math.min(Math.floor(x / sectionW), cols - 1)),
+    row: Math.max(0, Math.min(Math.floor(y / sectionH), rows - 1)),
+  };
+}
+
+/**
+ * Returns true when two world positions lie in the same section cell.
+ * @param {number} ax
+ * @param {number} ay
+ * @param {number} bx
+ * @param {number} by
+ * @param {number} sectionW
+ * @param {number} sectionH
+ * @param {number} cols
+ * @param {number} rows
+ * @returns {boolean}
+ */
+export function inSameSection(ax, ay, bx, by, sectionW, sectionH, cols, rows) {
+  const a = sectionAt(ax, ay, sectionW, sectionH, cols, rows);
+  const b = sectionAt(bx, by, sectionW, sectionH, cols, rows);
+  return a.col === b.col && a.row === b.row;
+}
+
+/**
  * Returns true if two circles overlap (strictly, not just touching).
  */
 export function circlesOverlap(ax, ay, ar, bx, by, br) {
@@ -33,6 +68,37 @@ export function pushApart(mover, obstacle) {
     mover.x += (dx / d) * overlap;
     mover.y += (dy / d) * overlap;
   }
+}
+
+/**
+ * Resolves overlap between two solid circles by moving both equally.
+ * Mutates both objects in place. Supports exact-overlap (d=0) safely.
+ * Objects must have { x, y, radius }.
+ * @param {{x:number,y:number,radius:number}} a
+ * @param {{x:number,y:number,radius:number}} b
+ */
+export function separateSolidCircles(a, b) {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  const overlap = a.radius + b.radius - d;
+  if (overlap <= 0) return;
+
+  // Deterministic split direction when centres are identical.
+  if (d === 0) {
+    const half = overlap / 2;
+    a.x += half;
+    b.x -= half;
+    return;
+  }
+
+  const nx = dx / d;
+  const ny = dy / d;
+  const half = overlap / 2;
+  a.x += nx * half;
+  a.y += ny * half;
+  b.x -= nx * half;
+  b.y -= ny * half;
 }
 
 /**

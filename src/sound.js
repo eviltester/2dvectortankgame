@@ -65,34 +65,70 @@ export function playerShoot() {
 }
 
 /**
- * Enemy / turret cannon fire — slightly higher-pitched square-wave thump.
+ * Enemy/turret cannon fire with per-class timbre.
+ * @param {'standard'|'scout'|'heavy'|'boss'|'turret'} type
  */
-export function enemyShoot() {
+export function enemyShoot(type = 'standard') {
   if (!_running()) return;
   const ctx = _getCtx();
   const now = ctx.currentTime;
+
+  const profile =
+    type === 'scout'
+      ? { wave: 'triangle', startHz: 260, endHz: 90, dur: 0.11, peak: 0.14, cutHz: 1500, q: 1.1 }
+      : type === 'heavy'
+        ? { wave: 'square', startHz: 120, endHz: 22, dur: 0.22, peak: 0.32, cutHz: 650, q: 2.2 }
+        : type === 'boss'
+          ? {
+              wave: 'sawtooth',
+              startHz: 180,
+              endHz: 26,
+              dur: 0.28,
+              peak: 0.38,
+              cutHz: 800,
+              q: 2.6,
+            }
+          : type === 'turret'
+            ? {
+                wave: 'square',
+                startHz: 145,
+                endHz: 34,
+                dur: 0.19,
+                peak: 0.24,
+                cutHz: 1000,
+                q: 1.8,
+              }
+            : {
+                wave: 'square',
+                startHz: 160,
+                endHz: 28,
+                dur: 0.16,
+                peak: 0.22,
+                cutHz: 900,
+                q: 1.5,
+              };
 
   const osc = ctx.createOscillator();
   const filter = ctx.createBiquadFilter();
   const gain = ctx.createGain();
 
-  osc.type = 'square';
-  osc.frequency.setValueAtTime(160, now);
-  osc.frequency.exponentialRampToValueAtTime(28, now + 0.16);
+  osc.type = profile.wave;
+  osc.frequency.setValueAtTime(profile.startHz, now);
+  osc.frequency.exponentialRampToValueAtTime(profile.endHz, now + profile.dur);
 
   filter.type = 'lowpass';
-  filter.frequency.value = 900;
-  filter.Q.value = 1.5;
+  filter.frequency.value = profile.cutHz;
+  filter.Q.value = profile.q;
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(0.22, now + 0.005);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+  gain.gain.linearRampToValueAtTime(profile.peak, now + 0.005);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + profile.dur);
 
   osc.connect(filter);
   filter.connect(gain);
   gain.connect(ctx.destination);
   osc.start(now);
-  osc.stop(now + 0.18);
+  osc.stop(now + profile.dur + 0.02);
 }
 
 /**
@@ -256,6 +292,33 @@ export function mineWarning() {
   gain.connect(ctx.destination);
   osc.start(now);
   osc.stop(now + 0.12);
+}
+
+/**
+ * Power-up proximity warning — sparkly glassy ping with a tiny upward shimmer.
+ * Rate-limit calls in game code.
+ */
+export function powerupWarning() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  const freqs = [780, 1120];
+  for (let i = 0; i < freqs.length; i++) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const t = now + i * 0.014;
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freqs[i], t);
+    osc.frequency.exponentialRampToValueAtTime(freqs[i] * 1.18, t + 0.06);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.17, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.12);
+  }
 }
 
 /**

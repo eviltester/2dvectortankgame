@@ -15,6 +15,9 @@ import {
   pickEnemyType,
   obstacleOpacity,
   normaliseAngle,
+  separateSolidCircles,
+  sectionAt,
+  inSameSection,
 } from '../utils.js';
 
 // ─── circlesOverlap ──────────────────────────────────────────────────────────
@@ -68,6 +71,52 @@ describe('pushApart', () => {
     pushApart(mover, obstacle);
     expect(obstacle.x).toBe(0);
     expect(obstacle.y).toBe(0);
+  });
+});
+
+describe('separateSolidCircles', () => {
+  it('pushes both circles apart equally when overlapping', () => {
+    const a = { x: 0, y: 0, radius: 5 };
+    const b = { x: 6, y: 0, radius: 5 };
+    separateSolidCircles(a, b);
+    expect(a.x).toBeCloseTo(-2);
+    expect(b.x).toBeCloseTo(8);
+  });
+
+  it('does not move circles when not overlapping', () => {
+    const a = { x: 0, y: 0, radius: 5 };
+    const b = { x: 20, y: 0, radius: 5 };
+    separateSolidCircles(a, b);
+    expect(a.x).toBe(0);
+    expect(b.x).toBe(20);
+  });
+
+  it('handles exact same position without throwing', () => {
+    const a = { x: 0, y: 0, radius: 5 };
+    const b = { x: 0, y: 0, radius: 5 };
+    expect(() => separateSolidCircles(a, b)).not.toThrow();
+  });
+});
+
+describe('sectionAt', () => {
+  it('returns section indices from world position', () => {
+    expect(sectionAt(100, 100, 2000, 2000, 3, 3)).toEqual({ col: 0, row: 0 });
+    expect(sectionAt(2500, 4200, 2000, 2000, 3, 3)).toEqual({ col: 1, row: 2 });
+  });
+
+  it('clamps indices to section grid bounds', () => {
+    expect(sectionAt(-10, -20, 2000, 2000, 3, 3)).toEqual({ col: 0, row: 0 });
+    expect(sectionAt(99999, 99999, 2000, 2000, 3, 3)).toEqual({ col: 2, row: 2 });
+  });
+});
+
+describe('inSameSection', () => {
+  it('returns true when both points are in the same section', () => {
+    expect(inSameSection(100, 100, 1999, 1999, 2000, 2000, 3, 3)).toBe(true);
+  });
+
+  it('returns false when points are in different sections', () => {
+    expect(inSameSection(100, 100, 2001, 100, 2000, 2000, 3, 3)).toBe(false);
   });
 });
 

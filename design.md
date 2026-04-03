@@ -68,6 +68,26 @@ Stroke weights: tanks = 2px, bullets = 1.5px, obstacles = 1.5px, radar = 1px.
 
 ---
 
+## Audio
+
+All SFX are procedural Web Audio synthesis in `src/sound.js` (no audio assets).
+
+### Enemy fire audibility + class variants
+
+Enemy and turret shot sounds use a binary hearing gate: the shot is audible only when the shooter is within `ENEMY_SHOT_HEARING_RANGE` (550 world units) of the player. At distances greater than 550, no enemy shot SFX is played.
+
+Enemy shot sounds are class-specific:
+
+- `Enemy` (standard): default hostile cannon thump
+- `Scout`: lighter, higher-pitched shot
+- `HeavyTank`: deeper, heavier low-end shot
+- `Boss`: aggressive longer saw-wave blast
+- `Turret`: distinct emplacement cannon tone
+
+To avoid audio clutter, enemy fire SFX still uses the existing per-frame cap (max 2 enemy shots sounded per frame).
+
+---
+
 ## Player Tank
 
 - **Movement:** rotation-based (Battlezone style) — A/D rotate the body, W/S move forward/reverse along the facing direction
@@ -229,6 +249,8 @@ Opacity is computed by the pure function `obstacleOpacity(hp, maxHp)` → `0.35 
 
 **Proximity flash:** each frame, if any live tank's centre is within 80 units of a mine, the mine's `near` flag is set. The mine blinks (visible for 10 frames, invisible for 10 frames) and its stroke colour changes from yellow to orange as a warning.
 
+**Audio warning:** when the player is near a mine, a warning ping plays with interval scaled by distance (faster when closer).
+
 **Contact explosion:** when any tank edge overlaps the mine (`circlesOverlap`), the mine is immediately destroyed, a crater-sized explosion particle burst is spawned at the mine's position, and a `Shockwave` expanding ring animation is pushed into the particles array. Every live tank whose centre is within the 54-unit blast radius takes damage:
 
 - **Player** — `player.hit()` is called. If this kills the player, the normal death/game-over flow runs.
@@ -312,6 +334,7 @@ Two operations:
 
 - `circlesOverlap(ax, ay, ar, bx, by, br)` — boolean, used for bullet/tank hits and mine contact
 - `pushApart(mover, obstacle)` — resolves overlap by pushing `mover` along the collision normal; used for tanks vs obstacles and craters
+- `separateSolidCircles(a, b)` — resolves overlap by separating both circles equally; used for solid tank-vs-tank body blocking (player/enemy and enemy/enemy)
 
 Mine collision is handled separately after all other checks (section 10 of `handleCollisions()`), using the extracted pure functions from `utils.js`.
 
@@ -383,13 +406,13 @@ Pure logic extracted to `src/utils.js`:
 
 3 power-ups spawn on the map at the start of each wave (reset with craters/bullets). The player collects them by driving over them.
 
-| Type        | Letter | Colour  | Effect                                                      | Duration  |
-| ----------- | ------ | ------- | ----------------------------------------------------------- | --------- |
-| Shield      | S      | Cyan    | Absorbs the next bullet or mine-blast hit                   | Until hit |
-| Rapid Fire  | R      | Orange  | Fire rate ×3                                                | 10 s      |
-| Speed Boost | V      | Yellow  | Movement speed ×1.5                                         | 8 s       |
-| Ricochet    | B      | Magenta | Player bullets bounce once off obstacles                    | 15 s      |
-| Nuke        | N      | Red     | Instantly kills all alive enemies and turrets; screen shake | Instant   |
+| Type        | Letter | Colour  | Effect                                                                                             | Duration  |
+| ----------- | ------ | ------- | -------------------------------------------------------------------------------------------------- | --------- |
+| Shield      | S      | Cyan    | Absorbs the next bullet or mine-blast hit                                                          | Until hit |
+| Rapid Fire  | R      | Orange  | Fire rate ×3                                                                                       | 10 s      |
+| Speed Boost | V      | Yellow  | Movement speed ×1.5                                                                                | 8 s       |
+| Ricochet    | B      | Magenta | Player bullets bounce once off obstacles                                                           | 15 s      |
+| Nuke        | N      | Red     | Destroys alive enemies and turrets in the player's current section; large shockwave + screen shake | Instant   |
 
 ### Visual
 
@@ -402,9 +425,11 @@ A status bar is drawn at the bottom-left of the screen showing `[TYPE Xs]` label
 ### Collision
 
 - Player drives over a power-up (circle overlap with `PU_SIZE` radius) → collected and activated
+- Power-ups emit a sparkly proximity ping while alive when within 550 world units of the player (same hearing radius as enemy gunfire); ping cadence speeds up as distance decreases
 - Shield is consumed on the first bullet or mine-blast hit that would otherwise damage the player
 - Ricochet: each frame during the effect, player bullets that overlap an obstacle have their velocity reflected along the collision normal; bullets bounce at most once (`bounced` flag)
-- Nuke activates immediately on pickup, triggering `spawnExplosion` for each enemy/turret
+- Nuke activates immediately on pickup, but only affects enemies/turrets in the player's current section
+- Nuke spawns a layered multi-ring shockwave animation from the pickup point that expands across the viewport
 
 ### Pure Utility Functions (`src/utils.js`)
 

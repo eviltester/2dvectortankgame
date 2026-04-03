@@ -29,6 +29,7 @@ import {
   WAVE_ENEMY_INCREMENT,
   WAVE_CLEAR_DELAY,
   ENEMY_SCORE_VALUE,
+  ENEMY_SHOT_HEARING_RANGE,
   STATE_TITLE,
   STATE_PLAYING,
   STATE_WAVECLEAR,
@@ -75,13 +76,20 @@ import {
 import {
   circlesOverlap,
   pushApart,
+  separateSolidCircles,
   isTankNearMine,
   isTankContactMine,
   isTankInBlast,
   insertHighScore,
   isHighScore,
   pickEnemyType,
+  sectionAt,
 } from './utils.js';
+import {
+  enemyShotSoundTypeForShooter,
+  isEnemyShotAudible,
+  proximityWarningIntervalMs,
+} from './audio-utils.js';
 import * as sound from './sound.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -126,6 +134,7 @@ let _startWave = 1; // wave number selected on title screen (1–10)
 let _prevGamepadFire = false;
 // Rate-limit mine proximity beep (ms timestamp of last beep)
 let _lastMineBeepMs = 0;
+let _lastPowerupBeepMs = 0;
 // Cap enemy fire sounds to avoid cacophony when many enemies shoot at once
 let _enemySoundsThisFrame = 0;
 let _prevDpadUp = false;
@@ -481,8 +490,11 @@ function drawPlaying() {
     if (fired) {
       alertEnemiesInSection(e.x, e.y);
       particles.push(new MuzzleFlash(e.x, e.y, e.angle, e.size));
-      if (_enemySoundsThisFrame < 2) {
-        sound.enemyShoot();
+      if (
+        _enemySoundsThisFrame < 2 &&
+        isEnemyShotAudible(player.x, player.y, e.x, e.y, ENEMY_SHOT_HEARING_RANGE)
+      ) {
+        sound.enemyShoot(enemyShotSoundTypeForShooter(e));
         _enemySoundsThisFrame++;
       }
     }
@@ -493,8 +505,11 @@ function drawPlaying() {
       const fired = t.update(player, enemyBullets);
       if (fired) {
         particles.push(new MuzzleFlash(t.x, t.y, t.angle, t.size));
-        if (_enemySoundsThisFrame < 2) {
-          sound.enemyShoot();
+        if (
+          _enemySoundsThisFrame < 2 &&
+          isEnemyShotAudible(player.x, player.y, t.x, t.y, ENEMY_SHOT_HEARING_RANGE)
+        ) {
+          sound.enemyShoot(enemyShotSoundTypeForShooter(t));
           _enemySoundsThisFrame++;
         }
       }
@@ -719,8 +734,11 @@ function drawGameOver() {
   for (const e of enemies) {
     const fired = e.update(player, enemyBullets);
     if (fired) {
-      if (_enemySoundsThisFrame < 2) {
-        sound.enemyShoot();
+      if (
+        _enemySoundsThisFrame < 2 &&
+        isEnemyShotAudible(player.x, player.y, e.x, e.y, ENEMY_SHOT_HEARING_RANGE)
+      ) {
+        sound.enemyShoot(enemyShotSoundTypeForShooter(e));
         _enemySoundsThisFrame++;
       }
     }
@@ -953,6 +971,21 @@ function handleCollisions() {
     for (const c of craters) pushApart(e, c);
   }
 
+  // 5b. Solid tanks — player/enemies and enemy/enemy cannot overlap
+  for (const e of enemies) {
+    if (!e.alive || !player.alive) continue;
+    separateSolidCircles(player, e);
+  }
+  for (let i = 0; i < enemies.length; i++) {
+    const a = enemies[i];
+    if (!a.alive) continue;
+    for (let j = i + 1; j < enemies.length; j++) {
+      const b = enemies[j];
+      if (!b.alive) continue;
+      separateSolidCircles(a, b);
+    }
+  }
+
   // 6. Player bullets vs bunkers
   for (const b of playerBullets) {
     if (!b.alive) continue;
@@ -1065,6 +1098,24 @@ function handleCollisions() {
   }
 
   // 11. Player picks up power-ups
+  if (player.alive) {
+    let nearestDist = Infinity;
+    for (const p of powerups) {
+      if (!p.alive) continue;
+      const dx = player.x - p.x;
+      const dy = player.y - p.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist <= ENEMY_SHOT_HEARING_RANGE && dist < nearestDist) nearestDist = dist;
+    }
+    if (Number.isFinite(nearestDist)) {
+      const interval = proximityWarningIntervalMs(nearestDist, ENEMY_SHOT_HEARING_RANGE, 95, 640);
+      if (millis() - _lastPowerupBeepMs > interval) {
+        sound.powerupWarning();
+        _lastPowerupBeepMs = millis();
+      }
+    }
+  }
+
   for (const p of powerups) {
     if (!p.alive) continue;
     if (!player.alive) continue;
@@ -1273,21 +1324,57 @@ function _activatePowerup(type) {
       pu.ricochetUntil = millis() + PU_DURATION_RICOCHET;
       break;
     case PU_NUKE:
-      // Kill all alive enemies and turrets in the viewport instantly
-      for (const e of enemies) {
-        if (!e.alive) continue;
-        e.alive = false;
-        player.score += e.value;
-        spawnExplosion(e.x, e.y, CLR_ENEMY, 3);
+      // Kill all alive enemies and turrets in the player's current section.
+      {
+        const playerSec = sectionAt(
+          player.x,
+          player.y,
+          SECTION_W,
+          SECTION_H,
+          SECTION_COLS,
+          SECTION_ROWS,
+        );
+        const inPlayerSection = (obj) => {
+          const sec = sectionAt(obj.x, obj.y, SECTION_W, SECTION_H, SECTION_COLS, SECTION_ROWS);
+          return sec.col === playerSec.col && sec.row === playerSec.row;
+        };
+
+        for (const e of enemies) {
+          if (!e.alive || !inPlayerSection(e)) continue;
+          e.alive = false;
+          player.score += e.value;
+          spawnExplosion(e.x, e.y, CLR_ENEMY, 3);
+        }
+        for (const t of turrets) {
+          if (!t.alive || !inPlayerSection(t)) continue;
+          t.alive = false;
+          player.score += t.value;
+          spawnExplosion(t.x, t.y, CLR_TURRET, 3);
+        }
       }
-      for (const t of turrets) {
-        if (!t.alive) continue;
-        t.alive = false;
-        player.score += t.value;
-        spawnExplosion(t.x, t.y, CLR_TURRET, 3);
-      }
+
+      _spawnNukeShockwaves(player.x, player.y);
       camera.shake(12, 24);
       break;
+  }
+}
+
+function _spawnNukeShockwaves(x, y) {
+  const maxR = Math.hypot(VIEWPORT_W, VIEWPORT_H) * 0.8;
+  const rings = 5;
+  for (let i = 0; i < rings; i++) {
+    particles.push(
+      new Shockwave(x, y, {
+        maxR,
+        frames: 30 + i * 3,
+        delayFrames: i * 4,
+        outerCol: [255, 110, 110],
+        innerCol: [255, 255, 255],
+        outerWeight: 2.2,
+        innerWeight: 1,
+        innerScale: 0.7,
+      }),
+    );
   }
 }
 

@@ -50,6 +50,7 @@ export const ENEMY_BULLET_SPEED = 6;
 export const ENEMY_SCORE_VALUE = 100;
 export const ENEMY_FIRE_ARC = 0.18; // radians – must be this close to aimed before firing
 export const ENEMY_ALERT_DURATION_MS = 10000; // 10 s of hunting after player fires in section
+export const ENEMY_SHOT_HEARING_RANGE = 550; // world units — enemy fire audible radius around player
 // Field-of-view detection (defaults; can be overridden per enemy instance)
 export const ENEMY_FOV_ANGLE = Math.PI / 3; // half-angle of cone = 60°, so 120° total
 export const ENEMY_FOV_RANGE = 300; // how far the enemy can see (world units)
@@ -138,7 +139,7 @@ export const PU_SHIELD = 'shield'; // absorbs one bullet hit
 export const PU_RAPID = 'rapid'; // fire rate ×3 for 10 s
 export const PU_SPEED = 'speed'; // speed ×1.5 for 8 s
 export const PU_RICOCHET = 'ricochet'; // bullets bounce once for 15 s
-export const PU_NUKE = 'nuke'; // instantly kills all on-screen enemies
+export const PU_NUKE = 'nuke'; // destroys enemies/turrets in player's current section
 export const PU_DURATION_RAPID = 10000; // ms
 export const PU_DURATION_SPEED = 8000; // ms
 export const PU_DURATION_RICOCHET = 15000; // ms

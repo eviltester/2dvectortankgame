@@ -1535,35 +1535,59 @@ class MuzzleFlash {
 // Expanding ring spawned at mine explosion centre. Lives in the particles array.
 // ═══════════════════════════════════════════════════════════════════════════
 class Shockwave {
-  constructor(x, y) {
+  constructor(
+    x,
+    y,
+    {
+      maxR = MINE_BLAST_R,
+      frames = 20,
+      outerCol = [255, 220, 0],
+      innerCol = [255, 255, 255],
+      outerWeight = 2.5,
+      innerWeight = 1,
+      innerScale = 1.4,
+      delayFrames = 0,
+    } = {},
+  ) {
     this.x = x;
     this.y = y;
     this.r = 0; // current radius
-    this.maxR = MINE_BLAST_R;
+    this.maxR = maxR;
     this.life = 1.0;
-    this.speed = this.maxR / 20; // reach full radius in 20 frames
+    this.speed = this.maxR / Math.max(1, frames);
+    this.outerCol = outerCol;
+    this.innerCol = innerCol;
+    this.outerWeight = outerWeight;
+    this.innerWeight = innerWeight;
+    this.innerScale = innerScale;
+    this.delayFrames = delayFrames;
   }
 
   get alive() {
-    return this.life > 0;
+    return this.delayFrames > 0 || this.life > 0;
   }
 
   update() {
+    if (this.delayFrames > 0) {
+      this.delayFrames--;
+      return;
+    }
     this.r += this.speed;
     this.life = Math.max(0, 1.0 - this.r / this.maxR);
   }
 
   draw() {
+    if (this.delayFrames > 0) return;
     const alpha = Math.floor(this.life * 255);
     push();
     noFill();
-    stroke(255, 220, 0, alpha); // yellow-orange fading ring
-    strokeWeight(2.5);
+    stroke(this.outerCol[0], this.outerCol[1], this.outerCol[2], alpha);
+    strokeWeight(this.outerWeight);
     circle(this.x, this.y, this.r * 2);
     // Second inner ring for visual depth
-    strokeWeight(1);
-    stroke(255, 255, 255, Math.floor(alpha * 0.5));
-    circle(this.x, this.y, this.r * 1.4);
+    strokeWeight(this.innerWeight);
+    stroke(this.innerCol[0], this.innerCol[1], this.innerCol[2], Math.floor(alpha * 0.5));
+    circle(this.x, this.y, this.r * 2 * this.innerScale);
     pop();
   }
 }
