@@ -117,8 +117,9 @@ const keys = {
 const CTRL_FIXED = 'fixed';
 const CTRL_ROTATING = 'rotating';
 let controlMode = CTRL_FIXED; // active scheme; set from controls screen
-let _titleCursor = 0; // 0 = START GAME, 1 = CONTROL MODE (title screen menu)
+let _titleCursor = 0; // 0 = START GAME, 1 = START ON WAVE, 2 = CONTROL MODE
 let _controlCursor = 0; // 0 = FIXED TURRET, 1 = ROTATING TURRET (controls screen)
+let _startWave = 1; // wave number selected on title screen (1–10)
 
 // Tracks previous gamepad fire state for edge-detection (start/restart).
 let _prevGamepadFire = false;
@@ -284,8 +285,9 @@ function drawTitle() {
   const cx = VIEWPORT_W * 0.2;
   textAlign(LEFT, CENTER);
   const modeLabel = controlMode === CTRL_ROTATING ? 'ROTATING TURRET' : 'FIXED TURRET';
-  const items = ['START GAME', `CONTROL MODE  –  ${modeLabel}`];
-  const itemY = [VIEWPORT_H * 0.5, VIEWPORT_H * 0.62];
+  const waveLabel = _titleCursor === 1 ? `\u25c4 ${_startWave} \u25ba` : String(_startWave);
+  const items = ['START GAME', `START ON WAVE  ${waveLabel}`, `CONTROL MODE  \u2013  ${modeLabel}`];
+  const itemY = [VIEWPORT_H * 0.43, VIEWPORT_H * 0.55, VIEWPORT_H * 0.67];
 
   for (let i = 0; i < items.length; i++) {
     const sel = i === _titleCursor;
@@ -294,10 +296,21 @@ function drawTitle() {
     text(`${sel ? '>' : ' '}  ${items[i]}`, cx, itemY[i]);
   }
 
+  if (_titleCursor === 1) {
+    fill('#55AA55');
+    textSize(10);
+    textAlign(LEFT, CENTER);
+    text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.61);
+  }
+
   textSize(10);
   fill('#55AA55');
   textAlign(CENTER, CENTER);
-  text('UP / DOWN  SELECT       SPACE  ACTION', VIEWPORT_W * 0.37, VIEWPORT_H * 0.78);
+  text(
+    'UP/DOWN SELECT   \u2190\u2192 ADJUST WAVE   SPACE ACTION',
+    VIEWPORT_W * 0.37,
+    VIEWPORT_H * 0.8,
+  );
 
   pop();
 
@@ -343,10 +356,12 @@ function drawControls() {
     text('A / D       ROTATE TANK', cx, VIEWPORT_H * 0.79);
     text('SPACE       FIRE', cx, VIEWPORT_H * 0.85);
   } else {
-    text('A / D              ROTATE HULL', cx, VIEWPORT_H * 0.64);
-    text('SHIFT + A / D      ROTATE TURRET', cx, VIEWPORT_H * 0.71);
-    text('SHIFT + W          RESET TURRET TO FRONT', cx, VIEWPORT_H * 0.78);
-    text('SPACE              FIRE', cx, VIEWPORT_H * 0.85);
+    text('W / UP             MOVE FORWARD', cx, VIEWPORT_H * 0.58);
+    text('S / DOWN           MOVE BACKWARD', cx, VIEWPORT_H * 0.645);
+    text('A / D              ROTATE TANK', cx, VIEWPORT_H * 0.71);
+    text('SHIFT + A / D      ROTATE TURRET', cx, VIEWPORT_H * 0.775);
+    text('SHIFT + W          RESET TURRET TO FRONT', cx, VIEWPORT_H * 0.84);
+    text('SPACE              FIRE', cx, VIEWPORT_H * 0.905);
   }
 
   fill('#55AA55');
@@ -565,37 +580,36 @@ function drawPlaying() {
 // WAVE CLEAR
 // ═══════════════════════════════════════════════════════════════════════════
 function drawWaveClear() {
-  // Keep world visible behind the message
-  camera.begin();
-  drawGroundGrid();
-  for (const c of craters) {
-    if (camera.isVisible(c.x, c.y, c.radius)) c.draw();
-  }
-  for (const b of bunkers) {
-    if (camera.isVisible(b.x, b.y, b.size * 1.5)) b.draw();
-  }
-  for (const o of obstacles) {
-    if (camera.isVisible(o.x, o.y, o.size)) o.draw();
-  }
-  for (const mine of mines) {
-    if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
-  }
-  for (const t of turrets) {
-    if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
-  }
-  camera.end();
-
-  radar.draw(player, [], obstacles, bunkers, mines, turrets);
-  hud.draw(player, wave - 1, 0);
-
   if (!_waveClearShopReady) {
-    // Phase 1: 3-second countdown — completion message only
+    // Phase 1: 3-second countdown — world visible with completion message
+    camera.begin();
+    drawGroundGrid();
+    for (const c of craters) {
+      if (camera.isVisible(c.x, c.y, c.radius)) c.draw();
+    }
+    for (const b of bunkers) {
+      if (camera.isVisible(b.x, b.y, b.size * 1.5)) b.draw();
+    }
+    for (const o of obstacles) {
+      if (camera.isVisible(o.x, o.y, o.size)) o.draw();
+    }
+    for (const mine of mines) {
+      if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
+    }
+    for (const t of turrets) {
+      if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
+    }
+    camera.end();
+
+    radar.draw(player, [], obstacles, bunkers, mines, turrets);
+    hud.draw(player, wave - 1, 0);
+
     hud.drawCentreMessage('SECTOR CLEAR', 36, 0.32);
     hud.drawSmallCentreMessage(`WAVE ${wave - 1} COMPLETE`, 18, 0.42);
 
     const nextIsBoss = wave % BOSS_WAVE_INTERVAL === 0;
     if (nextIsBoss && frameCount % 40 < 24) {
-      hud.drawSmallCentreMessage('⚠  BOSS  INCOMING  ⚠', 16, 0.6);
+      hud.drawSmallCentreMessage('\u26a0  BOSS  INCOMING  \u26a0', 16, 0.6);
     }
 
     waveClearTimer--;
@@ -603,8 +617,10 @@ function drawWaveClear() {
       _waveClearShopReady = true;
     }
   } else {
-    // Phase 2: shop — player selects upgrades then starts next wave
-    hud.drawSmallCentreMessage(`WAVE ${wave - 1} COMPLETE  —  UPGRADE YOUR TANK`, 14, 0.18);
+    // Phase 2: shop — clear background, player selects upgrades then starts next wave
+    background(0);
+    hud.draw(player, wave - 1, 0);
+    hud.drawSmallCentreMessage(`WAVE ${wave - 1} COMPLETE  \u2014  UPGRADE YOUR TANK`, 14, 0.12);
     _drawShop();
   }
 }
@@ -708,7 +724,7 @@ function drawGameOver() {
   pop();
 
   if (frameCount % 60 < 42) {
-    hud.drawSmallCentreMessage('PRESS  SPACE  TO  RESTART', 14, 0.94);
+    hud.drawSmallCentreMessage('PRESS  SPACE  TO  RETURN  TO  MENU', 14, 0.94);
   }
 }
 
@@ -1086,19 +1102,19 @@ function _drawShop() {
   textFont('monospace');
   textAlign(LEFT, CENTER);
 
-  const sx = VIEWPORT_W * 0.52;
+  const sx = VIEWPORT_W * 0.14;
   let sy = VIEWPORT_H * 0.28;
   const rowH = VIEWPORT_H * 0.1;
 
   textSize(13);
   fill(CLR_PRIMARY);
   textAlign(CENTER, CENTER);
-  text('── UPGRADE SHOP ──', VIEWPORT_W * 0.73, sy - rowH * 0.6);
+  text('\u2500\u2500 UPGRADE SHOP \u2500\u2500', VIEWPORT_W / 2, sy - rowH * 0.6);
 
   textSize(10);
-  fill('#336633');
+  fill('#55AA55');
   textAlign(CENTER, CENTER);
-  text(`SCORE: ${String(player.score).padStart(7, '0')}`, VIEWPORT_W * 0.73, sy - rowH * 0.15);
+  text(`SCORE: ${String(player.score).padStart(7, '0')}`, VIEWPORT_W / 2, sy - rowH * 0.15);
 
   for (let i = 0; i < SHOP_UPGRADES.length; i++) {
     const upg = SHOP_UPGRADES[i];
@@ -1121,7 +1137,7 @@ function _drawShop() {
     textAlign(RIGHT, CENTER);
     fill(col);
     textSize(10);
-    text(maxed ? 'MAX' : `${upg.cost}pts  [${owned}/${upg.cap}]`, sx + VIEWPORT_W * 0.42, sy);
+    text(maxed ? 'MAX' : `${upg.cost}pts  [${owned}/${upg.cap}]`, VIEWPORT_W * 0.86, sy);
 
     sy += rowH;
   }
@@ -1134,20 +1150,20 @@ function _drawShop() {
     textAlign(CENTER, CENTER);
     fill(col);
     textSize(12);
-    text(`${selected ? '> ' : '  '}START NEXT WAVE`, VIEWPORT_W * 0.73, sy + rowH * 0.2);
+    text(`${selected ? '> ' : '  '}START NEXT WAVE`, VIEWPORT_W / 2, sy + rowH * 0.2);
   }
 
   if (_shopMsg && millis() < _shopMsgTimer) {
     textAlign(CENTER, CENTER);
     fill('#FFFF44');
     textSize(12);
-    text(_shopMsg, VIEWPORT_W * 0.73, VIEWPORT_H * 0.87);
+    text(_shopMsg, VIEWPORT_W / 2, VIEWPORT_H * 0.87);
   }
 
   textAlign(CENTER, CENTER);
   fill('#55AA55');
   textSize(9);
-  text('W/S NAVIGATE   SPACE BUY / START WAVE', VIEWPORT_W * 0.73, VIEWPORT_H * 0.93);
+  text('W/S NAVIGATE   SPACE BUY / START WAVE', VIEWPORT_W / 2, VIEWPORT_H * 0.93);
 
   pop();
 }
@@ -1443,14 +1459,16 @@ function triggerGameOver() {
 // ═══════════════════════════════════════════════════════════════════════════
 // INIT GAME
 // ═══════════════════════════════════════════════════════════════════════════
-function initGame() {
-  wave = 1;
+function initGame(startWave = 1) {
+  wave = startWave;
   particles = [];
   _waveClearShopReady = false;
   _shopCursor = 0;
+  _startWave = 1;
   _highScores = loadHighScores(); // refresh cache on each new game
   _lastScoreIsHigh = false;
   player = new Player(WORLD_W / 2, WORLD_H / 2);
+  if (startWave > 1) player.score = startWave * 150;
   obstacles = generateObstacles();
   turrets = generateTurrets(); // called after obstacles so placement can avoid them
   bunkers = generateBunkers();
@@ -1508,14 +1526,16 @@ function pollGamepad() {
   if (fireNow && !_prevGamepadFire) {
     if (gameState === STATE_TITLE) {
       if (_titleCursor === 0) {
-        initGame();
+        initGame(1);
+      } else if (_titleCursor === 1) {
+        initGame(_startWave);
       } else {
         gameState = STATE_CONTROLS;
       }
     } else if (gameState === STATE_CONTROLS) {
       gameState = STATE_TITLE;
     } else if (gameState === STATE_GAMEOVER) {
-      initGame();
+      gameState = STATE_TITLE;
     }
   }
   // Controls screen — cycle option with D-pad up/down (rising edge)
@@ -1541,10 +1561,14 @@ function keyPressed() {
   // All key state (including fire) is polled via keyIsDown() in draw().
   // keyPressed is only needed for one-shot navigation/action events.
 
-  // Title screen — cycle main menu cursor
+  // Title screen — cycle main menu cursor and adjust wave
   if (gameState === STATE_TITLE) {
     if (keyCode === UP_ARROW || keyCode === 87 || keyCode === DOWN_ARROW || keyCode === 83) {
-      _titleCursor = (_titleCursor + 1) % 2;
+      _titleCursor = (_titleCursor + 1) % 3;
+    }
+    if (_titleCursor === 1) {
+      if (keyCode === LEFT_ARROW) _startWave = Math.max(1, _startWave - 1);
+      if (keyCode === RIGHT_ARROW) _startWave = Math.min(10, _startWave + 1);
     }
   }
 
@@ -1560,14 +1584,16 @@ function keyPressed() {
   if (key === ' ') {
     if (gameState === STATE_TITLE) {
       if (_titleCursor === 0) {
-        initGame(); // START GAME
+        initGame(1);
+      } else if (_titleCursor === 1) {
+        initGame(_startWave);
       } else {
-        gameState = STATE_CONTROLS; // enter control mode screen
+        gameState = STATE_CONTROLS;
       }
     } else if (gameState === STATE_CONTROLS) {
       gameState = STATE_TITLE; // confirm and return
     } else if (gameState === STATE_GAMEOVER) {
-      initGame();
+      gameState = STATE_TITLE;
     } else if (gameState === STATE_WAVECLEAR && _waveClearShopReady) {
       if (_shopCursor === SHOP_UPGRADES.length) {
         spawnWave(wave);
@@ -1598,13 +1624,15 @@ function keyReleased() {
 function mousePressed() {
   if (gameState === STATE_TITLE) {
     const cx = VIEWPORT_W * 0.2;
-    const cw = VIEWPORT_W * 0.52;
-    const item0y = VIEWPORT_H * 0.5;
-    const item1y = VIEWPORT_H * 0.62;
+    const cw = VIEWPORT_W * 0.6;
+    const item0y = VIEWPORT_H * 0.43;
+    const item1y = VIEWPORT_H * 0.55;
+    const item2y = VIEWPORT_H * 0.67;
     const hitH = 16;
     if (mouseX >= cx && mouseX <= cx + cw) {
-      if (Math.abs(mouseY - item0y) < hitH) initGame();
-      else if (Math.abs(mouseY - item1y) < hitH) gameState = STATE_CONTROLS;
+      if (Math.abs(mouseY - item0y) < hitH) initGame(1);
+      else if (Math.abs(mouseY - item1y) < hitH) initGame(_startWave);
+      else if (Math.abs(mouseY - item2y) < hitH) gameState = STATE_CONTROLS;
     }
   } else if (gameState === STATE_CONTROLS) {
     const cx = VIEWPORT_W * 0.25;
