@@ -9,7 +9,7 @@
 
 - acceleration and deceleration rather than just go/stop
 
-- add sound effects
+- [] add sound effects
 
 - configurable screen sizes - fill screen/full screen (scale to screen size)
 - zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)
@@ -28,7 +28,7 @@
 
 - [x] upgrades after wave - cost score - in a 'shop'
 - [x] boss waves
-- starting wave selector (allows testing and allows player to advance through game)
+- [x] starting wave selector (allows testing and allows player to advance through game)
 
 - package as an executable with electron or nw.js or tauri
 - have a 'config' screen where game and enemy configurations can be tweaked e.g. rotation speed of turrets (activate with a secret code on front screen up up, down down, left right, left right, fire fire)

@@ -82,6 +82,7 @@ import {
   isHighScore,
   pickEnemyType,
 } from './utils.js';
+import * as sound from './sound.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GLOBALS
@@ -123,6 +124,10 @@ let _startWave = 1; // wave number selected on title screen (1–10)
 
 // Tracks previous gamepad fire state for edge-detection (start/restart).
 let _prevGamepadFire = false;
+// Rate-limit mine proximity beep (ms timestamp of last beep)
+let _lastMineBeepMs = 0;
+// Cap enemy fire sounds to avoid cacophony when many enemies shoot at once
+let _enemySoundsThisFrame = 0;
 let _prevDpadUp = false;
 let _prevDpadDown = false;
 
@@ -447,6 +452,7 @@ function _drawTitleDeco() {
 // PLAYING STATE
 // ═══════════════════════════════════════════════════════════════════════════
 function drawPlaying() {
+  _enemySoundsThisFrame = 0; // reset per-frame enemy sound cap
   // ── UPDATE ────────────────────────────────────────────────────────────────
   // Apply active power-up + upgrade modifiers each frame before input
   const baseFireRate = Math.max(400, PLAYER_FIRE_RATE_MS - upgrades.reload * 300);
@@ -463,6 +469,7 @@ function drawPlaying() {
   if (shotFired) {
     alertEnemiesInSection(player.x, player.y);
     particles.push(new MuzzleFlash(player.x, player.y, player.firingAngle, player.size));
+    sound.playerShoot();
   }
   player.update();
   camera.follow(player.x, player.y);
@@ -472,13 +479,23 @@ function drawPlaying() {
     if (fired) {
       alertEnemiesInSection(e.x, e.y);
       particles.push(new MuzzleFlash(e.x, e.y, e.angle, e.size));
+      if (_enemySoundsThisFrame < 2) {
+        sound.enemyShoot();
+        _enemySoundsThisFrame++;
+      }
     }
   }
   for (const b of bunkers) b.update(enemies);
   for (const t of turrets) {
     if (t.alive) {
       const fired = t.update(player, enemyBullets);
-      if (fired) particles.push(new MuzzleFlash(t.x, t.y, t.angle, t.size));
+      if (fired) {
+        particles.push(new MuzzleFlash(t.x, t.y, t.angle, t.size));
+        if (_enemySoundsThisFrame < 2) {
+          sound.enemyShoot();
+          _enemySoundsThisFrame++;
+        }
+      }
     }
   }
   for (const b of playerBullets) b.update();
@@ -573,6 +590,7 @@ function drawPlaying() {
     _waveClearShopReady = false;
     _shopCursor = 0;
     gameState = STATE_WAVECLEAR;
+    sound.waveClear();
   }
 }
 
@@ -820,11 +838,13 @@ function handleCollisions() {
       if (pu.shield) {
         pu.shield = false;
         spawnSpark(player.x, player.y); // visual feedback
+        sound.playerHit();
         continue;
       }
       const deathX = player.x;
       const deathY = player.y;
       const killed = player.hit();
+      sound.playerHit();
       if (killed) {
         spawnExplosion(deathX, deathY, CLR_PRIMARY, 7);
         deadTimer = millis() + 2000;
@@ -847,6 +867,8 @@ function handleCollisions() {
         if (o.hit()) {
           // Obstacle destroyed — shatter into particles and leave a crater
           spawnExplosion(o.x, o.y, CLR_OBSTACLE, 3);
+        } else {
+          sound.obstacleHit();
         }
         break;
       }
@@ -939,7 +961,21 @@ function handleCollisions() {
 
     for (const tank of liveTanks) {
       // Proximity: flash warning when tank centre is within MINE_PROXIMITY_R
-      if (isTankNearMine(tank.x, tank.y, mine.x, mine.y, MINE_PROXIMITY_R)) mine.near = true;
+      if (isTankNearMine(tank.x, tank.y, mine.x, mine.y, MINE_PROXIMITY_R)) {
+        mine.near = true;
+        // Rapid beep for player — interval shrinks linearly with proximity (600→80 ms)
+        if (tank === player) {
+          const dx = player.x - mine.x;
+          const dy = player.y - mine.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const t = Math.max(0, Math.min(1, dist / MINE_PROXIMITY_R)); // 0=close, 1=far
+          const interval = 80 + t * 520; // 80 ms when close, 600 ms when at edge
+          if (millis() - _lastMineBeepMs > interval) {
+            sound.mineWarning();
+            _lastMineBeepMs = millis();
+          }
+        }
+      }
 
       // Contact: explode when tank edge touches mine
       if (isTankContactMine(tank.x, tank.y, tank.radius, mine.x, mine.y, mine.radius)) {
@@ -1169,6 +1205,7 @@ function _drawShop() {
 }
 
 function _activatePowerup(type) {
+  sound.powerup();
   switch (type) {
     case PU_SHIELD:
       pu.shield = true;
@@ -1207,6 +1244,7 @@ function spawnExplosion(x, y, col = CLR_CRATER, shakeStr = 4) {
   }
   craters.push(new Crater(x, y, col));
   camera.shake(shakeStr, Math.round(shakeStr * 2));
+  sound.explosion(shakeStr >= 7); // large = player death / boss
 }
 
 function spawnSpark(x, y) {
@@ -1558,6 +1596,7 @@ function pollGamepad() {
 // INPUT
 // ═══════════════════════════════════════════════════════════════════════════
 function keyPressed() {
+  sound.resume(); // unlock AudioContext on first gesture
   // All key state (including fire) is polled via keyIsDown() in draw().
   // keyPressed is only needed for one-shot navigation/action events.
 
@@ -1622,6 +1661,7 @@ function keyReleased() {
 }
 
 function mousePressed() {
+  sound.resume(); // unlock AudioContext on first gesture
   if (gameState === STATE_TITLE) {
     const cx = VIEWPORT_W * 0.2;
     const cw = VIEWPORT_W * 0.6;

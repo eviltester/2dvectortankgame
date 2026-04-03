@@ -1,0 +1,288 @@
+// ── Procedural sound engine — bass-heavy arcade style (Web Audio API) ────────
+// All sounds are synthesized; no audio files required.
+// Call resume() once on the first user gesture to unlock the AudioContext.
+
+let _ctx = null;
+
+function _getCtx() {
+  if (!_ctx) _ctx = new (window.AudioContext || window.webkitAudioContext)();
+  return _ctx;
+}
+
+/** Call on first keypress/click to unlock audio in the browser. */
+export function resume() {
+  const ctx = _getCtx();
+  if (ctx.state !== 'running') ctx.resume();
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function _running() {
+  if (!_ctx) return false; // context not yet created — no gesture yet
+  return _ctx.state === 'running';
+}
+
+/** Fill a mono buffer with white noise. */
+function _noiseBuffer(ctx, duration) {
+  const size = Math.ceil(ctx.sampleRate * duration);
+  const buf = ctx.createBuffer(1, size, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
+// ── Sound effects ─────────────────────────────────────────────────────────────
+
+/**
+ * Player cannon fire — low bass thump with a fast sawtooth sweep.
+ */
+export function playerShoot() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(130, now);
+  osc.frequency.exponentialRampToValueAtTime(18, now + 0.22);
+
+  filter.type = 'lowpass';
+  filter.frequency.value = 700;
+  filter.Q.value = 2.5;
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.55, now + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.25);
+}
+
+/**
+ * Enemy / turret cannon fire — slightly higher-pitched square-wave thump.
+ */
+export function enemyShoot() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(160, now);
+  osc.frequency.exponentialRampToValueAtTime(28, now + 0.16);
+
+  filter.type = 'lowpass';
+  filter.frequency.value = 900;
+  filter.Q.value = 1.5;
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.22, now + 0.005);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.18);
+}
+
+/**
+ * Explosion — noise burst + deep sub-bass sine sweep.
+ * @param {boolean} large  true for player death / boss kill (deeper, longer)
+ */
+export function explosion(large = false) {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+  const dur = large ? 1.1 : 0.55;
+  const vol = large ? 0.75 : 0.45;
+  const subStart = large ? 44 : 70;
+  const subEnd = large ? 14 : 22;
+
+  // ── Noise burst ──────────────────────────────────────────────────────────
+  const src = ctx.createBufferSource();
+  src.buffer = _noiseBuffer(ctx, dur + 0.1);
+
+  const noiseFilter = ctx.createBiquadFilter();
+  noiseFilter.type = 'lowpass';
+  noiseFilter.frequency.setValueAtTime(large ? 500 : 1000, now);
+  noiseFilter.frequency.exponentialRampToValueAtTime(60, now + dur);
+
+  const noiseGain = ctx.createGain();
+  noiseGain.gain.setValueAtTime(vol, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+  src.connect(noiseFilter);
+  noiseFilter.connect(noiseGain);
+  noiseGain.connect(ctx.destination);
+  src.start(now);
+  src.stop(now + dur + 0.1);
+
+  // ── Sub-bass thump ───────────────────────────────────────────────────────
+  const sub = ctx.createOscillator();
+  const subGain = ctx.createGain();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(subStart * 1.8, now);
+  sub.frequency.exponentialRampToValueAtTime(subStart, now + 0.04);
+  sub.frequency.exponentialRampToValueAtTime(subEnd, now + dur);
+
+  subGain.gain.setValueAtTime(0.0001, now);
+  subGain.gain.linearRampToValueAtTime(vol * 0.9, now + 0.012);
+  subGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+  sub.connect(subGain);
+  subGain.connect(ctx.destination);
+  sub.start(now);
+  sub.stop(now + dur + 0.05);
+}
+
+/**
+ * Short low crunch when a bullet hits an obstacle.
+ */
+export function obstacleHit() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  const src = ctx.createBufferSource();
+  src.buffer = _noiseBuffer(ctx, 0.14);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 220;
+  filter.Q.value = 0.9;
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.38, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  src.start(now);
+  src.stop(now + 0.16);
+}
+
+/**
+ * Player hit (shield absorb or taking damage) — low thud + noise.
+ */
+export function playerHit() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  // Low sine thud
+  const osc = ctx.createOscillator();
+  const oscGain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(65, now);
+  osc.frequency.exponentialRampToValueAtTime(18, now + 0.35);
+  oscGain.gain.setValueAtTime(0.0001, now);
+  oscGain.gain.linearRampToValueAtTime(0.55, now + 0.008);
+  oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+  osc.connect(oscGain);
+  oscGain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.38);
+
+  // Noise layer
+  const src = ctx.createBufferSource();
+  src.buffer = _noiseBuffer(ctx, 0.22);
+  const nf = ctx.createBiquadFilter();
+  nf.type = 'lowpass';
+  nf.frequency.value = 400;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.22, now);
+  ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+  src.connect(nf);
+  nf.connect(ng);
+  ng.connect(ctx.destination);
+  src.start(now);
+  src.stop(now + 0.25);
+}
+
+/**
+ * Power-up collected — bright ascending four-note arpeggio.
+ */
+export function powerup() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  const freqs = [220, 330, 440, 660];
+  for (let i = 0; i < freqs.length; i++) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freqs[i];
+    const t = now + i * 0.09;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.28, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.18);
+  }
+}
+
+/**
+ * Mine proximity warning — sharp ping that sweeps 880→440 Hz.
+ * Rate-limit calls in game code.
+ */
+export function mineWarning() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, now);
+  osc.frequency.exponentialRampToValueAtTime(440, now + 0.07);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.55, now + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.12);
+}
+
+/**
+ * Wave cleared — short ascending fanfare.
+ */
+export function waveClear() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  const notes = [165, 220, 277, 370, 494];
+  for (let i = 0; i < notes.length; i++) {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1400;
+    osc.type = 'sawtooth';
+    osc.frequency.value = notes[i];
+    const t = now + i * 0.1;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.22, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.28);
+  }
+}
