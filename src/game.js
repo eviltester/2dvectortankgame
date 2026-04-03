@@ -712,6 +712,57 @@ function drawDead() {
 // GAME OVER
 // ═══════════════════════════════════════════════════════════════════════════
 function drawGameOver() {
+  _enemySoundsThisFrame = 0;
+  // World keeps updating in the background — enemies patrol while overlay is shown
+  for (const e of enemies) {
+    const fired = e.update(player, enemyBullets);
+    if (fired) {
+      if (_enemySoundsThisFrame < 2) {
+        sound.enemyShoot();
+        _enemySoundsThisFrame++;
+      }
+    }
+  }
+  for (const b of bunkers) b.update(enemies);
+  for (const b of enemyBullets) b.update();
+  for (const particle of particles) particle.update();
+
+  enemyBullets = enemyBullets.filter((b) => b.alive);
+  particles = particles.filter((particle) => particle.alive);
+
+  camera.follow(player.x, player.y);
+
+  camera.begin();
+  drawGroundGrid();
+  for (const c of craters) {
+    if (camera.isVisible(c.x, c.y, c.radius)) c.draw();
+  }
+  for (const b of bunkers) {
+    if (camera.isVisible(b.x, b.y, b.size * 1.5)) b.draw();
+  }
+  for (const o of obstacles) {
+    if (camera.isVisible(o.x, o.y, o.size)) o.draw();
+  }
+  for (const mine of mines) {
+    if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
+  }
+  for (const t of turrets) {
+    if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
+  }
+  for (const particle of particles) particle.draw();
+  for (const e of enemies) {
+    if (e.alive && camera.isVisible(e.x, e.y, e.size * 2)) e.draw();
+  }
+  for (const b of enemyBullets) b.draw();
+  camera.end();
+
+  // Semi-transparent dark overlay so the text is readable over the live world
+  push();
+  noStroke();
+  fill(0, 0, 0, 160);
+  rect(0, 0, VIEWPORT_W, VIEWPORT_H);
+  pop();
+
   hud.drawCentreMessage('GAME  OVER', 42, 0.2);
   hud.drawSmallCentreMessage(`FINAL SCORE: ${String(player.score).padStart(7, '0')}`, 18, 0.32);
   hud.drawSmallCentreMessage(`WAVE REACHED: ${wave}`, 14, 0.4);
