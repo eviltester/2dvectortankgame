@@ -129,7 +129,7 @@ const keys = {
 const CTRL_FIXED = 'fixed';
 const CTRL_ROTATING = 'rotating';
 let controlMode = CTRL_ROTATING; // active scheme; set from controls screen
-let _titleCursor = 0; // 0 = START GAME, 1 = START ON WAVE, 2 = CONTROL MODE
+let _titleCursor = 0; // 0 = START GAME, 1 = START ON WAVE, 2 = CONTROL MODE, 3 = FULL SCREEN
 let _controlCursor = 1; // 0 = FIXED TURRET, 1 = ROTATING TURRET (controls screen)
 let _startWave = 1; // wave number selected on title screen (1–10)
 
@@ -214,6 +214,26 @@ function _fitCanvasToWindow() {
   const side = squareCanvasSize(windowWidth, windowHeight);
   _canvasEl.style('width', `${side}px`);
   _canvasEl.style('height', `${side}px`);
+}
+
+function _isFullscreen() {
+  return !!document.fullscreenElement;
+}
+
+function _setFullscreen(enabled) {
+  if (enabled) {
+    if (!_isFullscreen() && document.documentElement.requestFullscreen) {
+      void document.documentElement.requestFullscreen().catch(() => {});
+    }
+    return;
+  }
+  if (_isFullscreen() && document.exitFullscreen) {
+    void document.exitFullscreen().catch(() => {});
+  }
+}
+
+function _toggleFullscreen() {
+  _setFullscreen(!_isFullscreen());
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -314,8 +334,14 @@ function drawTitle() {
   textAlign(LEFT, CENTER);
   const modeLabel = controlMode === CTRL_ROTATING ? 'ROTATING TURRET' : 'FIXED TURRET';
   const waveLabel = _titleCursor === 1 ? `\u25c4 ${_startWave} \u25ba` : String(_startWave);
-  const items = ['START GAME', `START ON WAVE  ${waveLabel}`, `CONTROL MODE  \u2013  ${modeLabel}`];
-  const itemY = [VIEWPORT_H * 0.43, VIEWPORT_H * 0.55, VIEWPORT_H * 0.67];
+  const fullScreenLabel = _isFullscreen() ? 'YES' : 'NO';
+  const items = [
+    'START GAME',
+    `START ON WAVE  ${waveLabel}`,
+    `CONTROL MODE  \u2013  ${modeLabel}`,
+    `FULL SCREEN  \u2013  ${fullScreenLabel}`,
+  ];
+  const itemY = [VIEWPORT_H * 0.39, VIEWPORT_H * 0.5, VIEWPORT_H * 0.61, VIEWPORT_H * 0.72];
 
   for (let i = 0; i < items.length; i++) {
     const sel = i === _titleCursor;
@@ -330,14 +356,20 @@ function drawTitle() {
     textAlign(LEFT, CENTER);
     text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.61);
   }
+  if (_titleCursor === 3) {
+    fill('#55AA55');
+    textSize(13);
+    textAlign(LEFT, CENTER);
+    text('\u2190 NO   \u2192 YES   SPACE TOGGLE', cx + 20, VIEWPORT_H * 0.78);
+  }
 
   textSize(13);
   fill('#55AA55');
   textAlign(CENTER, CENTER);
   text(
-    'UP/DOWN SELECT   \u2190\u2192 ADJUST WAVE   SPACE/A/RT/RB ACTION',
+    'UP/DOWN SELECT   \u2190\u2192 ADJUST VALUE   SPACE/A/RT/RB ACTION',
     VIEWPORT_W * 0.37,
-    VIEWPORT_H * 0.8,
+    VIEWPORT_H * 0.86,
   );
 
   pop();
@@ -1739,8 +1771,10 @@ function pollGamepad() {
         initGame(1);
       } else if (_titleCursor === 1) {
         initGame(_startWave);
-      } else {
+      } else if (_titleCursor === 2) {
         gameState = STATE_CONTROLS;
+      } else {
+        _toggleFullscreen();
       }
     } else if (gameState === STATE_CONTROLS) {
       gameState = STATE_TITLE;
@@ -1751,13 +1785,15 @@ function pollGamepad() {
   // Controls screen — cycle option with D-pad up/down (rising edge)
   const dpadUp = !!gp.buttons[12]?.pressed;
   const dpadDown = !!gp.buttons[13]?.pressed;
-  if (
-    gameState === STATE_CONTROLS &&
-    (dpadUp || dpadDown) &&
-    !((_prevDpadUp && dpadUp) || (_prevDpadDown && dpadDown))
-  ) {
-    _controlCursor = (_controlCursor + 1) % 2;
-    controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
+  if (gameState === STATE_CONTROLS) {
+    if (dpadUp && !_prevDpadUp) {
+      _controlCursor = (_controlCursor - 1 + 2) % 2;
+      controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
+    }
+    if (dpadDown && !_prevDpadDown) {
+      _controlCursor = (_controlCursor + 1) % 2;
+      controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
+    }
   }
   _prevDpadUp = dpadUp;
   _prevDpadDown = dpadDown;
@@ -1788,21 +1824,23 @@ function keyPressed() {
 
   // Title screen — cycle main menu cursor and adjust wave
   if (gameState === STATE_TITLE) {
-    if (keyCode === UP_ARROW || keyCode === 87 || keyCode === DOWN_ARROW || keyCode === 83) {
-      _titleCursor = (_titleCursor + 1) % 3;
-    }
+    if (keyCode === UP_ARROW || keyCode === 87) _titleCursor = (_titleCursor - 1 + 4) % 4;
+    if (keyCode === DOWN_ARROW || keyCode === 83) _titleCursor = (_titleCursor + 1) % 4;
     if (_titleCursor === 1) {
       if (keyCode === LEFT_ARROW) _startWave = Math.max(1, _startWave - 1);
       if (keyCode === RIGHT_ARROW) _startWave = Math.min(10, _startWave + 1);
+    }
+    if (_titleCursor === 3) {
+      if (keyCode === LEFT_ARROW) _setFullscreen(false);
+      if (keyCode === RIGHT_ARROW) _setFullscreen(true);
     }
   }
 
   // Controls screen — cycle option cursor and update mode immediately
   if (gameState === STATE_CONTROLS) {
-    if (keyCode === UP_ARROW || keyCode === 87 || keyCode === DOWN_ARROW || keyCode === 83) {
-      _controlCursor = (_controlCursor + 1) % 2;
-      controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
-    }
+    if (keyCode === UP_ARROW || keyCode === 87) _controlCursor = (_controlCursor - 1 + 2) % 2;
+    if (keyCode === DOWN_ARROW || keyCode === 83) _controlCursor = (_controlCursor + 1) % 2;
+    controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
   }
 
   // Space / fire — context-sensitive action
@@ -1812,8 +1850,10 @@ function keyPressed() {
         initGame(1);
       } else if (_titleCursor === 1) {
         initGame(_startWave);
-      } else {
+      } else if (_titleCursor === 2) {
         gameState = STATE_CONTROLS;
+      } else {
+        _toggleFullscreen();
       }
     } else if (gameState === STATE_CONTROLS) {
       gameState = STATE_TITLE; // confirm and return
@@ -1855,14 +1895,16 @@ function mousePressed() {
   if (gameState === STATE_TITLE) {
     const cx = VIEWPORT_W * 0.2;
     const cw = VIEWPORT_W * 0.6;
-    const item0y = VIEWPORT_H * 0.43;
-    const item1y = VIEWPORT_H * 0.55;
-    const item2y = VIEWPORT_H * 0.67;
+    const item0y = VIEWPORT_H * 0.39;
+    const item1y = VIEWPORT_H * 0.5;
+    const item2y = VIEWPORT_H * 0.61;
+    const item3y = VIEWPORT_H * 0.72;
     const hitH = 16;
     if (mouseX >= cx && mouseX <= cx + cw) {
       if (Math.abs(mouseY - item0y) < hitH) initGame(1);
       else if (Math.abs(mouseY - item1y) < hitH) initGame(_startWave);
       else if (Math.abs(mouseY - item2y) < hitH) gameState = STATE_CONTROLS;
+      else if (Math.abs(mouseY - item3y) < hitH) _toggleFullscreen();
     }
   } else if (gameState === STATE_CONTROLS) {
     const cx = VIEWPORT_W * 0.25;

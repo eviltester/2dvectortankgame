@@ -605,13 +605,15 @@ Two schemes are selectable from the title screen. The choice is stored in the mo
 
 #### Title screen (`STATE_TITLE`)
 
-The title screen shows a two-item menu:
+The title screen shows a four-item menu:
 
 1. **START GAME** — begins the game immediately with the current control mode.
-2. **CONTROL MODE — Fixed Turret** (or Rotating Turret) — shows the currently selected mode; navigates to the control mode selection screen.
+2. **START ON WAVE** — starts from a selected wave number.
+3. **CONTROL MODE — Fixed Turret** (or Rotating Turret) — shows the currently selected mode; navigates to the control mode selection screen.
+4. **FULL SCREEN — Yes/No** — toggles browser fullscreen mode.
 
 - **Up / Down arrow** (or W/S) cycles the cursor between the two items.
-- **Space** activates the highlighted item (starts game, or opens the control screen).
+- **Space** activates the highlighted item (start/toggle/open controls).
 - **Mouse click** on an item row activates it directly.
 - **Gamepad fire** (A/Cross, RT, RB) activates the highlighted item.
 
@@ -633,7 +635,7 @@ Per-mode control hints are displayed beneath each option in readable dim green, 
 
 The selected option is drawn in full green with a `>` cursor.
 
-Module-level variables: `_titleCursor` (0 = START GAME, 1 = CONTROL MODE) and `_controlCursor` (0 = FIXED, 1 = ROTATING).
+Module-level variables: `_titleCursor` (0 = START GAME, 1 = START ON WAVE, 2 = CONTROL MODE, 3 = FULL SCREEN) and `_controlCursor` (0 = FIXED, 1 = ROTATING).
 
 ### Mode 1 — Fixed Turret
 
