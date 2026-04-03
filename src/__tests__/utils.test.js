@@ -20,6 +20,7 @@ import {
   sectionAt,
   inSameSection,
   isNearAnyCircle,
+  stepMovementSpeed,
 } from '../utils.js';
 
 // ─── circlesOverlap ──────────────────────────────────────────────────────────
@@ -162,6 +163,28 @@ describe('isNearAnyCircle', () => {
 
   it('returns false for empty circle list', () => {
     expect(isNearAnyCircle(120, 100, [], 10)).toBe(false);
+  });
+});
+
+describe('stepMovementSpeed', () => {
+  it('accelerates toward target using accel cap', () => {
+    const next = stepMovementSpeed(0, 3, { mode: 'smoothed', accel: 0.5, decel: 1 });
+    expect(next).toBe(0.5);
+  });
+
+  it('decelerates toward zero using decel cap', () => {
+    const next = stepMovementSpeed(2, 0, { mode: 'smoothed', accel: 0.5, decel: 0.4 });
+    expect(next).toBeCloseTo(1.6);
+  });
+
+  it('passes through zero before reversing direction', () => {
+    const next = stepMovementSpeed(0.3, -2, { mode: 'smoothed', accel: 0.5, decel: 0.4 });
+    expect(next).toBe(0);
+  });
+
+  it('snaps in instant mode', () => {
+    const next = stepMovementSpeed(1.2, -3, { mode: 'instant', accel: 0.1, decel: 0.1 });
+    expect(next).toBe(-3);
   });
 });
 

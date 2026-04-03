@@ -90,7 +90,7 @@ To avoid audio clutter, enemy fire SFX still uses the existing per-frame cap (ma
 
 ## Player Tank
 
-- **Movement:** rotation-based (Battlezone style) — A/D rotate the body, W/S move forward/reverse along the facing direction
+- **Movement:** rotation-based (Battlezone style) with configurable accel/decel smoothing — A/D rotate the body, W/S set forward/reverse target speed along facing
 - **Size:** half-length 18 units
 - **Speed:** 3.5 units/frame forward, 1.8 units/frame reverse
 - **Rotation speed:** 0.045 radians/frame
@@ -98,6 +98,8 @@ To avoid audio clutter, enemy fire SFX still uses the existing per-frame cap (ma
 - **Lives:** 3
 - **Respawn:** teleports to world centre (3000, 3000) with 180 frames of invincibility (blinks during this period)
 - **Visual:** wireframe rectangle body + turret circle + barrel line + tread tick marks
+
+Player motion profile defaults to `smoothed` and uses higher acceleration than standard enemies, with stronger deceleration for quick braking feel.
 
 ### Drawing Layer Order (world space)
 
@@ -115,12 +117,14 @@ To avoid audio clutter, enemy fire SFX still uses the existing per-frame cap (ma
 ## Enemy Tanks
 
 - **Size:** half-length 16 units
-- **Speed:** 2.2 units/frame
+- **Speed:** 2.2 units/frame (top speed; movement ramps via accel/decel)
 - **Rotation speed:** 0.055 radians/frame
 - **Fire rate:** 2400 ms between shots
 - **Fire arc:** only fires when barrel is within 0.18 radians (~10°) of the player
 - **Fire range:** engages when player is within 320 units
 - **Score value:** 100 points base; +50 per wave above wave 3
+
+All current moving enemy classes (`Enemy`, `Scout`, `HeavyTank`, `Boss`) use configurable movement profiles with `mode: 'smoothed'`. Profiles expose `accel` and `decel` so future enemies can switch to `mode: 'instant'` for legacy start/stop behavior. Heavy tanks use lower accel/decel than other classes.
 
 ### AI State Machine
 

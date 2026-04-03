@@ -1,4 +1,4 @@
-import { muzzlePosition, obstacleOpacity, normaliseAngle } from './utils.js';
+import { muzzlePosition, obstacleOpacity, normaliseAngle, stepMovementSpeed } from './utils.js';
 import {
   WORLD_W,
   WORLD_H,
@@ -29,6 +29,9 @@ import {
   PLAYER_ROT_SPEED,
   PLAYER_TURRET_ROT_SPEED,
   PLAYER_INVINCIBLE,
+  PLAYER_MOVE_MODE,
+  PLAYER_ACCEL,
+  PLAYER_DECEL,
   ENEMY_SIZE,
   ENEMY_SPEED,
   ENEMY_ROT_SPEED,
@@ -38,6 +41,9 @@ import {
   ENEMY_SCORE_VALUE,
   ENEMY_FIRE_ARC,
   ENEMY_ALERT_DURATION_MS,
+  ENEMY_MOVE_MODE,
+  ENEMY_ACCEL,
+  ENEMY_DECEL,
   ENEMY_FOV_ANGLE,
   ENEMY_FOV_RANGE,
   BUNKER_SIZE,
@@ -65,6 +71,9 @@ import {
   BOSS_FIRE_RATE_P2_MS,
   BOSS_SCORE_VALUE,
   CLR_BOSS,
+  BOSS_MOVE_MODE,
+  BOSS_ACCEL,
+  BOSS_DECEL,
   TURRET_SIZE,
   TURRET_ROT_SPEED,
   TURRET_FIRE_RATE_MS,
@@ -90,6 +99,9 @@ import {
   SCOUT_FOV_ANGLE,
   SCOUT_FOV_RANGE,
   CLR_SCOUT,
+  SCOUT_MOVE_MODE,
+  SCOUT_ACCEL,
+  SCOUT_DECEL,
   HEAVY_SIZE,
   HEAVY_SPEED,
   HEAVY_ROT_SPEED,
@@ -98,6 +110,9 @@ import {
   HEAVY_SCORE_VALUE,
   HEAVY_SPREAD_ANGLE,
   CLR_HEAVY,
+  HEAVY_MOVE_MODE,
+  HEAVY_ACCEL,
+  HEAVY_DECEL,
   OBSTACLE_HP,
 } from './constants.js';
 
@@ -169,6 +184,9 @@ class Tank {
     this.alive = true;
     this.lastFireTime = -999999; // allow firing immediately
     this.fireRateMs = 1000; // overridden by subclasses
+    this.vx = 0;
+    this.vy = 0;
+    this.movementProfile = { mode: 'instant', accel: 999, decel: 999 };
   }
 
   get radius() {
@@ -217,6 +235,13 @@ class Tank {
     this.lastFireTime = millis();
     return true;
   }
+
+  moveTowardVelocity(targetVx, targetVy) {
+    this.vx = stepMovementSpeed(this.vx, targetVx, this.movementProfile);
+    this.vy = stepMovementSpeed(this.vy, targetVy, this.movementProfile);
+    this.x += this.vx;
+    this.y += this.vy;
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -231,6 +256,12 @@ class Player extends Tank {
     this.fireRateMs = PLAYER_FIRE_RATE_MS;
     this.turretAngle = 0; // offset from body angle; 0 = locked to hull
     this._turretAutoReset = false;
+    this.driveSpeed = 0;
+    this.movementProfile = {
+      mode: PLAYER_MOVE_MODE,
+      accel: PLAYER_ACCEL,
+      decel: PLAYER_DECEL,
+    };
   }
 
   // The actual direction bullets travel (and where the barrel points).
@@ -284,14 +315,12 @@ class Player extends Tank {
     const revSpeed =
       PLAYER_REVERSE_SPEED + speedBonus * 0.5 + (speedBoost ? PLAYER_REVERSE_SPEED * 0.5 : 0);
 
-    let speed = 0;
-    if (keys.up) speed = fwdSpeed;
-    if (keys.down) speed = -revSpeed;
-
-    if (speed !== 0) {
-      this.x += Math.cos(this.angle) * speed;
-      this.y += Math.sin(this.angle) * speed;
-    }
+    let targetSpeed = 0;
+    if (keys.up) targetSpeed = fwdSpeed;
+    if (keys.down) targetSpeed = -revSpeed;
+    this.driveSpeed = stepMovementSpeed(this.driveSpeed, targetSpeed, this.movementProfile);
+    this.x += Math.cos(this.angle) * this.driveSpeed;
+    this.y += Math.sin(this.angle) * this.driveSpeed;
 
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
     this.y = Math.max(0, Math.min(WORLD_H, this.y));
@@ -321,6 +350,7 @@ class Player extends Tank {
     this.angle = 0;
     this.turretAngle = 0; // snap turret back to front on respawn
     this._turretAutoReset = false;
+    this.driveSpeed = 0;
     this.invincible = PLAYER_INVINCIBLE;
     this.alive = true;
   }
@@ -355,6 +385,11 @@ class Enemy extends Tank {
     // FOV detection – override these on individual instances to vary enemy types
     this.fovAngle = ENEMY_FOV_ANGLE; // half-angle of vision cone (radians)
     this.fovRange = ENEMY_FOV_RANGE; // max sight distance (world units)
+    this.movementProfile = {
+      mode: ENEMY_MOVE_MODE,
+      accel: ENEMY_ACCEL,
+      decel: ENEMY_DECEL,
+    };
 
     // Initial patrol waypoint inside own section
     this.waypointX = this._randomInSection('x');
@@ -412,10 +447,13 @@ class Enemy extends Tank {
     if (wdist < 40) {
       this.waypointX = this._randomInSection('x');
       this.waypointY = this._randomInSection('y');
+      this.moveTowardVelocity(0, 0);
     } else {
       this._rotateToward(Math.atan2(wdy, wdx), ENEMY_ROT_SPEED * 1.4);
-      this.x += Math.cos(this.angle) * ENEMY_SPEED * 0.85;
-      this.y += Math.sin(this.angle) * ENEMY_SPEED * 0.85;
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * ENEMY_SPEED * 0.85,
+        Math.sin(this.angle) * ENEMY_SPEED * 0.85,
+      );
     }
   }
 
@@ -424,20 +462,26 @@ class Enemy extends Tank {
     if (dist > ENEMY_FIRE_RANGE) {
       // Close the gap
       this._rotateToward(angleToPlayer, ENEMY_ROT_SPEED * 1.3);
-      this.x += Math.cos(this.angle) * ENEMY_SPEED;
-      this.y += Math.sin(this.angle) * ENEMY_SPEED;
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * ENEMY_SPEED,
+        Math.sin(this.angle) * ENEMY_SPEED,
+      );
       return false;
     } else {
       // Aim and strafe
       this._rotateToward(angleToPlayer, ENEMY_ROT_SPEED * 1.1);
       const ideal = ENEMY_FIRE_RANGE * 0.65;
       if (dist > ideal) {
-        this.x += Math.cos(angleToPlayer) * ENEMY_SPEED * 0.9;
-        this.y += Math.sin(angleToPlayer) * ENEMY_SPEED * 0.9;
+        this.moveTowardVelocity(
+          Math.cos(angleToPlayer) * ENEMY_SPEED * 0.9,
+          Math.sin(angleToPlayer) * ENEMY_SPEED * 0.9,
+        );
       } else {
         const perp = angleToPlayer + Math.PI / 2;
-        this.x += Math.cos(perp) * ENEMY_SPEED * 0.55;
-        this.y += Math.sin(perp) * ENEMY_SPEED * 0.55;
+        this.moveTowardVelocity(
+          Math.cos(perp) * ENEMY_SPEED * 0.55,
+          Math.sin(perp) * ENEMY_SPEED * 0.55,
+        );
       }
       if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC) {
         return this.tryFire(bullets, ENEMY_BULLET_SPEED, CLR_BULLET_ENE);
@@ -519,6 +563,11 @@ class Scout extends Enemy {
     this.value = SCOUT_SCORE_VALUE;
     this.fovAngle = SCOUT_FOV_ANGLE;
     this.fovRange = SCOUT_FOV_RANGE;
+    this.movementProfile = {
+      mode: SCOUT_MOVE_MODE,
+      accel: SCOUT_ACCEL,
+      decel: SCOUT_DECEL,
+    };
   }
 
   _doPatrol() {
@@ -528,10 +577,13 @@ class Scout extends Enemy {
     if (wdist < 30) {
       this.waypointX = this._randomInSection('x');
       this.waypointY = this._randomInSection('y');
+      this.moveTowardVelocity(0, 0);
     } else {
       this._rotateToward(Math.atan2(wdy, wdx), SCOUT_ROT_SPEED * 1.4);
-      this.x += Math.cos(this.angle) * SCOUT_SPEED * 0.85;
-      this.y += Math.sin(this.angle) * SCOUT_SPEED * 0.85;
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * SCOUT_SPEED * 0.85,
+        Math.sin(this.angle) * SCOUT_SPEED * 0.85,
+      );
     }
   }
 
@@ -539,15 +591,16 @@ class Scout extends Enemy {
     const fireRange = ENEMY_FIRE_RANGE * 0.75;
     if (dist > fireRange) {
       this._rotateToward(angleToPlayer, SCOUT_ROT_SPEED * 1.3);
-      this.x += Math.cos(this.angle) * SCOUT_SPEED;
-      this.y += Math.sin(this.angle) * SCOUT_SPEED;
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * SCOUT_SPEED,
+        Math.sin(this.angle) * SCOUT_SPEED,
+      );
       return false;
     }
     // Circle the player at high speed
     this._rotateToward(angleToPlayer, SCOUT_ROT_SPEED * 1.1);
     const perp = angleToPlayer + Math.PI / 2;
-    this.x += Math.cos(perp) * SCOUT_SPEED * 0.9;
-    this.y += Math.sin(perp) * SCOUT_SPEED * 0.9;
+    this.moveTowardVelocity(Math.cos(perp) * SCOUT_SPEED * 0.9, Math.sin(perp) * SCOUT_SPEED * 0.9);
     if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC) {
       return this.tryFire(bullets, ENEMY_BULLET_SPEED, CLR_BULLET_ENE);
     }
@@ -594,6 +647,11 @@ class HeavyTank extends Enemy {
     this.fireRateMs = HEAVY_FIRE_RATE_MS;
     this.value = HEAVY_SCORE_VALUE;
     this._hitFlash = 0;
+    this.movementProfile = {
+      mode: HEAVY_MOVE_MODE,
+      accel: HEAVY_ACCEL,
+      decel: HEAVY_DECEL,
+    };
   }
 
   // Override: multi-hit — returns true only when HP reaches zero.
@@ -619,25 +677,34 @@ class HeavyTank extends Enemy {
     if (wdist < 50) {
       this.waypointX = this._randomInSection('x');
       this.waypointY = this._randomInSection('y');
+      this.moveTowardVelocity(0, 0);
     } else {
       this._rotateToward(Math.atan2(wdy, wdx), HEAVY_ROT_SPEED * 1.4);
-      this.x += Math.cos(this.angle) * HEAVY_SPEED * 0.85;
-      this.y += Math.sin(this.angle) * HEAVY_SPEED * 0.85;
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * HEAVY_SPEED * 0.85,
+        Math.sin(this.angle) * HEAVY_SPEED * 0.85,
+      );
     }
   }
 
   _doEngage(dist, angleToPlayer, bullets) {
     if (dist > ENEMY_FIRE_RANGE * 1.1) {
       this._rotateToward(angleToPlayer, HEAVY_ROT_SPEED * 1.3);
-      this.x += Math.cos(this.angle) * HEAVY_SPEED;
-      this.y += Math.sin(this.angle) * HEAVY_SPEED;
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * HEAVY_SPEED,
+        Math.sin(this.angle) * HEAVY_SPEED,
+      );
       return false;
     }
     // Advance to optimal range, then fire spread
     this._rotateToward(angleToPlayer, HEAVY_ROT_SPEED * 1.1);
     if (dist > ENEMY_FIRE_RANGE * 0.8) {
-      this.x += Math.cos(angleToPlayer) * HEAVY_SPEED * 0.9;
-      this.y += Math.sin(angleToPlayer) * HEAVY_SPEED * 0.9;
+      this.moveTowardVelocity(
+        Math.cos(angleToPlayer) * HEAVY_SPEED * 0.9,
+        Math.sin(angleToPlayer) * HEAVY_SPEED * 0.9,
+      );
+    } else {
+      this.moveTowardVelocity(0, 0);
     }
     if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC * 1.2) {
       return this._tryFireSpread(bullets);
@@ -714,6 +781,11 @@ class Boss extends Tank {
     // Boss has no section — it roams freely
     this.section = { col: -1, row: -1 };
     this._glowPhase = 0; // drives the outline pulse
+    this.movementProfile = {
+      mode: BOSS_MOVE_MODE,
+      accel: BOSS_ACCEL,
+      decel: BOSS_DECEL,
+    };
   }
 
   get phase() {
@@ -735,21 +807,24 @@ class Boss extends Tank {
     this._rotateToward(angleToPlayer, rotSpeed);
 
     const fireRange = ENEMY_FIRE_RANGE * 1.2;
+    let targetVx = 0;
+    let targetVy = 0;
     if (dist > fireRange) {
-      this.x += Math.cos(this.angle) * speed;
-      this.y += Math.sin(this.angle) * speed;
+      targetVx = Math.cos(this.angle) * speed;
+      targetVy = Math.sin(this.angle) * speed;
     } else {
       // Strafe
       const ideal = fireRange * 0.65;
       if (dist > ideal) {
-        this.x += Math.cos(angleToPlayer) * speed * 0.8;
-        this.y += Math.sin(angleToPlayer) * speed * 0.8;
+        targetVx = Math.cos(angleToPlayer) * speed * 0.8;
+        targetVy = Math.sin(angleToPlayer) * speed * 0.8;
       } else {
         const perp = angleToPlayer + Math.PI / 2;
-        this.x += Math.cos(perp) * speed * 0.6;
-        this.y += Math.sin(perp) * speed * 0.6;
+        targetVx = Math.cos(perp) * speed * 0.6;
+        targetVy = Math.sin(perp) * speed * 0.6;
       }
     }
+    this.moveTowardVelocity(targetVx, targetVy);
 
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
     this.y = Math.max(0, Math.min(WORLD_H, this.y));

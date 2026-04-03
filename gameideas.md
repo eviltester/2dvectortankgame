@@ -3,16 +3,20 @@
   - [x] rotate turret separate from movement
   - [x] rotate turret gradually back to start
   - tank controls left and right up/down control treads, left/right are turret rotation (gamepad only)
+- [x] add sound effects
+
+- [] acceleration and deceleration rather than just go/stop
+
+- fill screen/full screen (scale to screen size)
+
 
 - alert zoom in modes
   - when in alert the enemies know exactly where player is (current)
   - when in alert the enemies know where the player was when the alert was triggered (this should be the default)
 
-- acceleration and deceleration rather than just go/stop
 
-- [x] add sound effects
 
-- configurable screen sizes - fill screen/full screen (scale to screen size)
+- configurable screen sizes 
 - zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)
 
 - add animation on screen - tanks moving around in background and turrents and mines, respawn tanks if they die

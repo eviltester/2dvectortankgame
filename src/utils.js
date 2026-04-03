@@ -10,6 +10,30 @@ export function normaliseAngle(a) {
 }
 
 /**
+ * Steps current speed toward target using configured acceleration/deceleration.
+ * Supports instant mode for legacy start/stop entities.
+ * @param {number} current
+ * @param {number} target
+ * @param {{mode:'smoothed'|'instant', accel:number, decel:number}} profile
+ * @returns {number}
+ */
+export function stepMovementSpeed(current, target, profile) {
+  if (profile.mode === 'instant') return target;
+  if (current === target) return current;
+
+  const sameDirection = current === 0 || target === 0 || Math.sign(current) === Math.sign(target);
+  const increasingMagnitude = Math.abs(target) > Math.abs(current);
+  const step = sameDirection && increasingMagnitude ? profile.accel : profile.decel;
+
+  // Direction flip must pass through zero first.
+  if (!sameDirection && Math.abs(current) <= step) return 0;
+
+  const delta = target - current;
+  if (Math.abs(delta) <= step) return target;
+  return current + Math.sign(delta) * step;
+}
+
+/**
  * Returns the clamped section coordinates for a world position.
  * @param {number} x
  * @param {number} y

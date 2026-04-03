@@ -30,6 +30,10 @@ export const SW_BULLET = 1.5;
 export const SW_OBSTACLE = 1.5;
 export const SW_RADAR = 1;
 
+// ── Movement modes ────────────────────────────────────────────────────────────
+export const MOVE_MODE_SMOOTHED = 'smoothed';
+export const MOVE_MODE_INSTANT = 'instant';
+
 // ── Player ───────────────────────────────────────────────────────────────────
 export const PLAYER_SPEED = 3.5;
 export const PLAYER_REVERSE_SPEED = 1.8;
@@ -39,6 +43,9 @@ export const PLAYER_SIZE = 18; // half-length of body
 export const PLAYER_LIVES = 3;
 export const PLAYER_FIRE_RATE_MS = 900; // milliseconds between shots
 export const PLAYER_INVINCIBLE = 180; // frames after respawn
+export const PLAYER_MOVE_MODE = MOVE_MODE_SMOOTHED;
+export const PLAYER_ACCEL = 0.28; // units/frame^2
+export const PLAYER_DECEL = 0.42; // quick braking feel
 
 // ── Enemy ─────────────────────────────────────────────────────────────────────
 export const ENEMY_SIZE = 16;
@@ -51,6 +58,9 @@ export const ENEMY_SCORE_VALUE = 100;
 export const ENEMY_FIRE_ARC = 0.18; // radians – must be this close to aimed before firing
 export const ENEMY_ALERT_DURATION_MS = 10000; // 10 s of hunting after player fires in section
 export const ENEMY_SHOT_HEARING_RANGE = 550; // world units — enemy fire audible radius around player
+export const ENEMY_MOVE_MODE = MOVE_MODE_SMOOTHED;
+export const ENEMY_ACCEL = 0.2; // lower than player
+export const ENEMY_DECEL = 0.28;
 // Field-of-view detection (defaults; can be overridden per enemy instance)
 export const ENEMY_FOV_ANGLE = Math.PI / 3; // half-angle of cone = 60°, so 120° total
 export const ENEMY_FOV_RANGE = 300; // how far the enemy can see (world units)
@@ -115,6 +125,9 @@ export const BOSS_FIRE_RATE_P2_MS = 500; // even faster in phase 2
 export const BOSS_SCORE_VALUE = 1000;
 export const BOSS_WAVE_INTERVAL = 5; // spawn on wave 5, 10, 15 …
 export const CLR_BOSS = '#FF8800'; // orange — distinct from regular red enemies
+export const BOSS_MOVE_MODE = MOVE_MODE_SMOOTHED;
+export const BOSS_ACCEL = 0.15;
+export const BOSS_DECEL = 0.22;
 
 // ── Upgrade Shop ──────────────────────────────────────────────────────────────
 export const SHOP_UPGRADES = [
@@ -160,6 +173,9 @@ export const SCOUT_SCORE_VALUE = 50; // low value — hard to hit
 export const SCOUT_FOV_ANGLE = Math.PI / 2.5; // wide cone ≈ 72° half-angle
 export const SCOUT_FOV_RANGE = 240; // shorter sight distance
 export const CLR_SCOUT = '#FF6666'; // lighter red
+export const SCOUT_MOVE_MODE = MOVE_MODE_SMOOTHED;
+export const SCOUT_ACCEL = 0.24;
+export const SCOUT_DECEL = 0.3;
 
 // ── Heavy Tank ────────────────────────────────────────────────────────────────
 export const HEAVY_SIZE = 22; // half-length — larger hitbox
@@ -170,6 +186,9 @@ export const HEAVY_HP = 3; // takes 3 hits to kill
 export const HEAVY_SCORE_VALUE = 300; // high value kill
 export const HEAVY_SPREAD_ANGLE = 0.26; // ±~15° spread offset (radians)
 export const CLR_HEAVY = '#CC2222'; // darker red
+export const HEAVY_MOVE_MODE = MOVE_MODE_SMOOTHED;
+export const HEAVY_ACCEL = 0.09; // lumbers into motion
+export const HEAVY_DECEL = 0.12; // and slows down gradually
 
 // ── Mines ─────────────────────────────────────────────────────────────────────
 export const MINE_COUNT = 10;

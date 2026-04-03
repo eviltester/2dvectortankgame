@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Player } from '../classes.js';
-import { PLAYER_TURRET_ROT_SPEED, WORLD_H, WORLD_W } from '../constants.js';
+import {
+  ENEMY_ACCEL,
+  PLAYER_ACCEL,
+  PLAYER_DECEL,
+  PLAYER_TURRET_ROT_SPEED,
+  WORLD_H,
+  WORLD_W,
+} from '../constants.js';
 
 function makeKeys(overrides = {}) {
   return {
@@ -83,5 +90,40 @@ describe('Player turret reset controls', () => {
 
     player.handleInput(makeKeys({ turretLeft: true }), []);
     expect(player.turretAngle).toBeCloseTo(0);
+  });
+});
+
+describe('Player acceleration/deceleration movement', () => {
+  it('ramps forward speed over multiple frames instead of instant start', () => {
+    const player = new Player(WORLD_W / 2, WORLD_H / 2);
+
+    player.handleInput(makeKeys({ up: true }), []);
+    expect(player.driveSpeed).toBeCloseTo(PLAYER_ACCEL);
+
+    player.handleInput(makeKeys({ up: true }), []);
+    expect(player.driveSpeed).toBeCloseTo(PLAYER_ACCEL * 2);
+  });
+
+  it('decelerates smoothly to zero on release', () => {
+    const player = new Player(WORLD_W / 2, WORLD_H / 2);
+    player.driveSpeed = PLAYER_DECEL + 0.1;
+
+    player.handleInput(makeKeys(), []);
+    expect(player.driveSpeed).toBeCloseTo(0.1);
+
+    player.handleInput(makeKeys(), []);
+    expect(player.driveSpeed).toBe(0);
+  });
+
+  it('passes through zero before reversing direction', () => {
+    const player = new Player(WORLD_W / 2, WORLD_H / 2);
+    player.driveSpeed = 0.2;
+
+    player.handleInput(makeKeys({ down: true }), []);
+    expect(player.driveSpeed).toBe(0);
+  });
+
+  it('uses higher acceleration than standard enemy profile', () => {
+    expect(PLAYER_ACCEL).toBeGreaterThan(ENEMY_ACCEL);
   });
 });
