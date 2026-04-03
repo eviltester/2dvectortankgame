@@ -125,9 +125,9 @@ const keys = {
 // ── Control mode ──────────────────────────────────────────────────────────────
 const CTRL_FIXED = 'fixed';
 const CTRL_ROTATING = 'rotating';
-let controlMode = CTRL_FIXED; // active scheme; set from controls screen
+let controlMode = CTRL_ROTATING; // active scheme; set from controls screen
 let _titleCursor = 0; // 0 = START GAME, 1 = START ON WAVE, 2 = CONTROL MODE
-let _controlCursor = 0; // 0 = FIXED TURRET, 1 = ROTATING TURRET (controls screen)
+let _controlCursor = 1; // 0 = FIXED TURRET, 1 = ROTATING TURRET (controls screen)
 let _startWave = 1; // wave number selected on title screen (1–10)
 
 // Tracks previous gamepad fire state for edge-detection (start/restart).
@@ -289,10 +289,10 @@ function drawTitle() {
   // Title
   fill(CLR_PRIMARY);
   textAlign(CENTER, CENTER);
-  textSize(52);
+  textSize(58);
   text('ZONE OF BATTLE 2D', VIEWPORT_W / 2, VIEWPORT_H * 0.22);
 
-  textSize(12);
+  textSize(14);
   fill('#55AA55');
   textAlign(CENTER, CENTER);
   text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.35);
@@ -308,22 +308,22 @@ function drawTitle() {
   for (let i = 0; i < items.length; i++) {
     const sel = i === _titleCursor;
     fill(sel ? CLR_PRIMARY : '#55AA55');
-    textSize(16);
+    textSize(21);
     text(`${sel ? '>' : ' '}  ${items[i]}`, cx, itemY[i]);
   }
 
   if (_titleCursor === 1) {
     fill('#55AA55');
-    textSize(10);
+    textSize(13);
     textAlign(LEFT, CENTER);
     text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.61);
   }
 
-  textSize(10);
+  textSize(13);
   fill('#55AA55');
   textAlign(CENTER, CENTER);
   text(
-    'UP/DOWN SELECT   \u2190\u2192 ADJUST WAVE   SPACE ACTION',
+    'UP/DOWN SELECT   \u2190\u2192 ADJUST WAVE   SPACE/A/RT/RB ACTION',
     VIEWPORT_W * 0.37,
     VIEWPORT_H * 0.8,
   );
@@ -342,48 +342,58 @@ function drawControls() {
   // Title
   fill(CLR_PRIMARY);
   textAlign(CENTER, CENTER);
-  textSize(36);
-  text('CONTROL MODE', VIEWPORT_W / 2, VIEWPORT_H * 0.2);
+  textSize(40);
+  text('CONTROL MODE', VIEWPORT_W / 2, VIEWPORT_H * 0.16);
 
-  textSize(12);
+  textSize(14);
   fill('#55AA55');
   textAlign(CENTER, CENTER);
-  text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.32);
+  text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.25);
 
   // Options
   const cx = VIEWPORT_W * 0.25;
   textAlign(LEFT, CENTER);
   const opts = ['FIXED TURRET', 'ROTATING TURRET'];
-  const optY = [VIEWPORT_H * 0.44, VIEWPORT_H * 0.55];
+  const optY = [VIEWPORT_H * 0.34, VIEWPORT_H * 0.43];
 
   for (let i = 0; i < opts.length; i++) {
     const sel = i === _controlCursor;
     fill(sel ? CLR_PRIMARY : '#55AA55');
-    textSize(18);
+    textSize(24);
     text(`${sel ? '>' : ' '}  ${opts[i]}`, cx, optY[i]);
   }
 
   // Mode hints
-  textSize(11);
+  textSize(14);
   fill('#55AA55');
   if (_controlCursor === 0) {
-    text('W / UP      MOVE FORWARD', cx, VIEWPORT_H * 0.67);
-    text('S / DOWN    MOVE BACKWARD', cx, VIEWPORT_H * 0.73);
-    text('A / D       ROTATE TANK', cx, VIEWPORT_H * 0.79);
-    text('SPACE       FIRE', cx, VIEWPORT_H * 0.85);
+    const y0 = VIEWPORT_H * 0.56;
+    const dy = VIEWPORT_H * 0.057;
+    text('W / UP             MOVE FORWARD', cx, y0);
+    text('S / DOWN           MOVE BACKWARD', cx, y0 + dy * 1);
+    text('A / D              ROTATE TANK', cx, y0 + dy * 2);
+    text('SPACE              FIRE', cx, y0 + dy * 3);
+    text('GAMEPAD: LS MOVE/ROTATE   A/RT/RB FIRE', cx, y0 + dy * 4);
   } else {
-    text('W / UP             MOVE FORWARD', cx, VIEWPORT_H * 0.58);
-    text('S / DOWN           MOVE BACKWARD', cx, VIEWPORT_H * 0.645);
-    text('A / D              ROTATE TANK', cx, VIEWPORT_H * 0.71);
-    text('SHIFT + A / D      ROTATE TURRET', cx, VIEWPORT_H * 0.775);
-    text('SHIFT+W x2         RESET TURRET TO FRONT', cx, VIEWPORT_H * 0.84);
-    text('SPACE              FIRE', cx, VIEWPORT_H * 0.905);
+    const y0 = VIEWPORT_H * 0.53;
+    const dy = VIEWPORT_H * 0.052; // tighter line spacing
+    text('W / UP             MOVE FORWARD', cx, y0);
+    text('S / DOWN           MOVE BACKWARD', cx, y0 + dy * 1);
+    text('A / D              ROTATE TANK', cx, y0 + dy * 2);
+    text('SHIFT + A / D      ROTATE TURRET', cx, y0 + dy * 3);
+    text('SHIFT+W x2         RESET TURRET TO FRONT', cx, y0 + dy * 4);
+    text('SPACE              FIRE', cx, y0 + dy * 5);
+    text('GAMEPAD: LS HULL  RSX TURRET  RS-UP RESET  A/RT/RB FIRE', cx, y0 + dy * 6);
   }
 
   fill('#55AA55');
-  textSize(10);
+  textSize(13);
   textAlign(CENTER, CENTER);
-  text('UP / DOWN  SELECT       SPACE  CONFIRM', VIEWPORT_W / 2, VIEWPORT_H * 0.93);
+  text(
+    'UP / DOWN SELECT   SPACE CONFIRM   GAMEPAD DPAD SELECT + A/RT/RB CONFIRM',
+    VIEWPORT_W / 2,
+    VIEWPORT_H * 0.95,
+  );
 
   pop();
 }
@@ -1246,12 +1256,12 @@ function _drawShop() {
   let sy = VIEWPORT_H * 0.28;
   const rowH = VIEWPORT_H * 0.1;
 
-  textSize(13);
+  textSize(20);
   fill(CLR_PRIMARY);
   textAlign(CENTER, CENTER);
   text('\u2500\u2500 UPGRADE SHOP \u2500\u2500', VIEWPORT_W / 2, sy - rowH * 0.6);
 
-  textSize(10);
+  textSize(15);
   fill('#55AA55');
   textAlign(CENTER, CENTER);
   text(`SCORE: ${String(player.score).padStart(7, '0')}`, VIEWPORT_W / 2, sy - rowH * 0.15);
@@ -1269,14 +1279,14 @@ function _drawShop() {
     noStroke();
     textAlign(LEFT, CENTER);
     fill(col);
-    textSize(11);
+    textSize(15);
     text(`${selected ? '> ' : '  '}${upg.label}`, sx + 4, sy);
-    textSize(9);
+    textSize(12);
     fill(maxed ? '#336633' : selected ? '#AAAAAA' : '#666666');
     text(upg.desc, sx + 4, sy + rowH * 0.32);
     textAlign(RIGHT, CENTER);
     fill(col);
-    textSize(10);
+    textSize(13);
     text(maxed ? 'MAX' : `${upg.cost}pts  [${owned}/${upg.cap}]`, VIEWPORT_W * 0.86, sy);
 
     sy += rowH;
@@ -1289,20 +1299,20 @@ function _drawShop() {
     noStroke();
     textAlign(CENTER, CENTER);
     fill(col);
-    textSize(12);
+    textSize(16);
     text(`${selected ? '> ' : '  '}START NEXT WAVE`, VIEWPORT_W / 2, sy + rowH * 0.2);
   }
 
   if (_shopMsg && millis() < _shopMsgTimer) {
     textAlign(CENTER, CENTER);
     fill('#FFFF44');
-    textSize(12);
+    textSize(14);
     text(_shopMsg, VIEWPORT_W / 2, VIEWPORT_H * 0.87);
   }
 
   textAlign(CENTER, CENTER);
   fill('#55AA55');
-  textSize(9);
+  textSize(12);
   text('W/S NAVIGATE   SPACE BUY / START WAVE', VIEWPORT_W / 2, VIEWPORT_H * 0.93);
 
   pop();

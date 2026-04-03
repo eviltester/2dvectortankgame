@@ -615,7 +615,7 @@ Reached via the CONTROL MODE item on the title screen. Shows two options:
 1. **FIXED TURRET** — hull and turret rotate as one unit.
 2. **ROTATING TURRET** — hull and turret move independently.
 
-Per-mode key binding hints are displayed beneath each option in readable dim green.
+Per-mode control hints are displayed beneath each option in readable dim green, including gamepad mappings.
 
 - **Up / Down arrow** (or W/S) cycles between the two options; the selection updates `controlMode` immediately.
 - **Space** confirms and returns to the title screen.
@@ -626,11 +626,11 @@ The selected option is drawn in full green with a `>` cursor.
 
 Module-level variables: `_titleCursor` (0 = START GAME, 1 = CONTROL MODE) and `_controlCursor` (0 = FIXED, 1 = ROTATING).
 
-### Mode 1 — Fixed Turret (default)
+### Mode 1 — Fixed Turret
 
 The hull and turret/barrel rotate as a single unit — the classic Battlezone control style.
 
-### Mode 2 — Rotating Turret
+### Mode 2 — Rotating Turret (default)
 
 The hull and turret move independently. `turretAngle` on the Player tracks the turret's offset from the hull angle. The actual firing direction (`Player.firingAngle = this.angle + this.turretAngle`) and muzzle-flash position are both derived from the combined angle.
 
