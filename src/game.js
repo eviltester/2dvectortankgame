@@ -10,6 +10,9 @@ import {
   CLR_BG,
   CLR_PRIMARY,
   CLR_ENEMY,
+  PLAYER_FIRE_RATE_MS,
+  SHOP_UPGRADES,
+  BULLET_SPEED,
   CLR_OBSTACLE,
   CLR_GRID,
   CLR_SECTION,
@@ -31,15 +34,34 @@ import {
   STATE_WAVECLEAR,
   STATE_DEAD,
   STATE_GAMEOVER,
+  STATE_CONTROLS,
   MINE_COUNT,
   MINE_PROXIMITY_R,
   MINE_BLAST_R,
   CLR_MINE,
+  BOSS_WAVE_INTERVAL,
+  CLR_BOSS,
+  TURRET_COUNT,
+  CLR_TURRET,
+  PU_SHIELD,
+  PU_RAPID,
+  PU_SPEED,
+  PU_RICOCHET,
+  PU_NUKE,
+  PU_DURATION_RAPID,
+  PU_DURATION_SPEED,
+  PU_DURATION_RICOCHET,
+  PU_COUNT,
 } from './constants.js';
 import {
   Camera,
   Player,
   Enemy,
+  Scout,
+  HeavyTank,
+  Boss,
+  Turret,
+  PowerUp,
   Bunker,
   Obstacle,
   Particle,
@@ -48,6 +70,7 @@ import {
   HUD,
   Mine,
   Shockwave,
+  MuzzleFlash,
 } from './classes.js';
 import {
   circlesOverlap,
@@ -55,6 +78,9 @@ import {
   isTankNearMine,
   isTankContactMine,
   isTankInBlast,
+  insertHighScore,
+  isHighScore,
+  pickEnemyType,
 } from './utils.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -62,6 +88,8 @@ import {
 // ═══════════════════════════════════════════════════════════════════════════
 let player, camera, radar, hud;
 let enemies = [];
+let turrets = [];
+let powerups = [];
 let playerBullets = [];
 let enemyBullets = [];
 let obstacles = [];
@@ -80,10 +108,22 @@ const keys = {
   left: false,
   right: false,
   fire: false,
+  turretLeft: false,
+  turretRight: false,
+  turretReset: false,
 };
+
+// ── Control mode ──────────────────────────────────────────────────────────────
+const CTRL_FIXED = 'fixed';
+const CTRL_ROTATING = 'rotating';
+let controlMode = CTRL_FIXED; // active scheme; set from controls screen
+let _titleCursor = 0; // 0 = START GAME, 1 = CONTROL MODE (title screen menu)
+let _controlCursor = 0; // 0 = FIXED TURRET, 1 = ROTATING TURRET (controls screen)
 
 // Tracks previous gamepad fire state for edge-detection (start/restart).
 let _prevGamepadFire = false;
+let _prevDpadUp = false;
+let _prevDpadDown = false;
 
 // ── Danger alert messages ─────────────────────────────────────────────────
 const DANGER_MESSAGES = [
@@ -98,6 +138,56 @@ const DANGER_MESSAGES = [
 ];
 let _dangerMsg = DANGER_MESSAGES[0];
 let _wasDanger = false;
+
+// ── Upgrade shop state ────────────────────────────────────────────────────
+const upgrades = {}; // e.g. { armour: 1, engine: 2, ... }
+for (const u of SHOP_UPGRADES) upgrades[u.id] = 0;
+
+let _shopCursor = 0; // currently highlighted row
+let _shopMsg = ''; // feedback message (e.g. "PURCHASED" / "NOT ENOUGH SCORE")
+let _shopMsgTimer = 0; // millis until _shopMsg clears
+let _waveClearShopReady = false; // false during 3-s countdown, true when shop is active
+
+// ── Active power-up state ─────────────────────────────────────────────────
+const pu = {
+  shield: false, // boolean — consumed on next hit
+  rapidUntil: 0, // millis timestamp
+  speedUntil: 0, // millis timestamp
+  ricochetUntil: 0, // millis timestamp
+};
+
+function puActive(type) {
+  switch (type) {
+    case PU_RAPID:
+      return millis() < pu.rapidUntil;
+    case PU_SPEED:
+      return millis() < pu.speedUntil;
+    case PU_RICOCHET:
+      return millis() < pu.ricochetUntil;
+    default:
+      return false;
+  }
+}
+
+// ── High scores ───────────────────────────────────────────────────────────
+const HS_KEY = 'zob2d_hiscores';
+
+function loadHighScores() {
+  try {
+    return JSON.parse(localStorage.getItem(HS_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveHighScore(score, waveNum) {
+  const updated = insertHighScore(loadHighScores(), { score, wave: waveNum });
+  localStorage.setItem(HS_KEY, JSON.stringify(updated));
+  return updated;
+}
+
+let _highScores = loadHighScores(); // cached; refreshed after each game over
+let _lastScoreIsHigh = false; // true when the just-ended game made the table
 
 // ═══════════════════════════════════════════════════════════════════════════
 // p5 SETUP
@@ -124,17 +214,35 @@ function draw() {
   // Rebuild movement keys fresh every frame from p5's internal key map.
   // This avoids stuck-key bugs caused by keyReleased not firing reliably in
   // iframe/preview environments. keyIsDown() is focus-aware and maintained by p5.
-  keys.up = keyIsDown(UP_ARROW) || keyIsDown(87); // UP or W
-  keys.down = keyIsDown(DOWN_ARROW) || keyIsDown(83); // DOWN or S
-  keys.left = keyIsDown(LEFT_ARROW) || keyIsDown(65); // LEFT or A
-  keys.right = keyIsDown(RIGHT_ARROW) || keyIsDown(68); // RIGHT or D
   keys.fire = keyIsDown(32); // SPACE — polled so it can't get stuck across state transitions
+  // In ROTATING TURRET mode, Shift+A/D/W controls the turret independently.
+  const _shiftHeld = controlMode === CTRL_ROTATING && keyIsDown(SHIFT);
+  if (_shiftHeld) {
+    keys.left = false;
+    keys.right = false;
+    keys.up = false;
+    keys.down = keyIsDown(DOWN_ARROW) || keyIsDown(83); // reverse still works with Shift
+    keys.turretLeft = keyIsDown(LEFT_ARROW) || keyIsDown(65);
+    keys.turretRight = keyIsDown(RIGHT_ARROW) || keyIsDown(68);
+    keys.turretReset = keyIsDown(UP_ARROW) || keyIsDown(87);
+  } else {
+    keys.up = keyIsDown(UP_ARROW) || keyIsDown(87); // UP or W
+    keys.down = keyIsDown(DOWN_ARROW) || keyIsDown(83); // DOWN or S
+    keys.left = keyIsDown(LEFT_ARROW) || keyIsDown(65); // LEFT or A
+    keys.right = keyIsDown(RIGHT_ARROW) || keyIsDown(68); // RIGHT or D
+    keys.turretLeft = false;
+    keys.turretRight = false;
+    keys.turretReset = false;
+  }
 
   pollGamepad();
 
   switch (gameState) {
     case STATE_TITLE:
       drawTitle();
+      break;
+    case STATE_CONTROLS:
+      drawControls();
       break;
     case STATE_PLAYING:
       drawPlaying();
@@ -155,35 +263,136 @@ function draw() {
 // TITLE SCREEN
 // ═══════════════════════════════════════════════════════════════════════════
 function drawTitle() {
-  // Decorative obstacles
   _drawTitleDeco();
 
-  // Title text
   push();
-  fill(CLR_PRIMARY);
   noStroke();
   textFont('monospace');
-  textAlign(CENTER, CENTER);
 
+  // Title
+  fill(CLR_PRIMARY);
+  textAlign(CENTER, CENTER);
   textSize(52);
   text('ZONE OF BATTLE 2D', VIEWPORT_W / 2, VIEWPORT_H * 0.22);
 
   textSize(12);
-  fill('#336633');
-  text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.44);
+  fill('#55AA55');
+  textAlign(CENTER, CENTER);
+  text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.35);
 
-  textSize(13);
-  fill(CLR_PRIMARY);
-  text('W / UP       MOVE FORWARD', VIEWPORT_W / 2, VIEWPORT_H * 0.52);
-  text('S / DOWN     MOVE BACKWARD', VIEWPORT_W / 2, VIEWPORT_H * 0.59);
-  text('A / LEFT     ROTATE LEFT', VIEWPORT_W / 2, VIEWPORT_H * 0.66);
-  text('D / RIGHT    ROTATE RIGHT', VIEWPORT_W / 2, VIEWPORT_H * 0.73);
-  text('SPACE        FIRE', VIEWPORT_W / 2, VIEWPORT_H * 0.8);
+  // Main menu
+  const cx = VIEWPORT_W * 0.2;
+  textAlign(LEFT, CENTER);
+  const modeLabel = controlMode === CTRL_ROTATING ? 'ROTATING TURRET' : 'FIXED TURRET';
+  const items = ['START GAME', `CONTROL MODE  –  ${modeLabel}`];
+  const itemY = [VIEWPORT_H * 0.5, VIEWPORT_H * 0.62];
 
-  if (frameCount % 60 < 42) {
+  for (let i = 0; i < items.length; i++) {
+    const sel = i === _titleCursor;
+    fill(sel ? CLR_PRIMARY : '#55AA55');
     textSize(16);
-    fill(CLR_PRIMARY);
-    text('PRESS  SPACE  TO  START', VIEWPORT_W / 2, VIEWPORT_H * 0.91);
+    text(`${sel ? '>' : ' '}  ${items[i]}`, cx, itemY[i]);
+  }
+
+  textSize(10);
+  fill('#55AA55');
+  textAlign(CENTER, CENTER);
+  text('UP / DOWN  SELECT       SPACE  ACTION', VIEWPORT_W * 0.37, VIEWPORT_H * 0.78);
+
+  pop();
+
+  // High score table — right column
+  _drawHighScoreTable();
+}
+
+function drawControls() {
+  push();
+  noStroke();
+  textFont('monospace');
+
+  // Title
+  fill(CLR_PRIMARY);
+  textAlign(CENTER, CENTER);
+  textSize(36);
+  text('CONTROL MODE', VIEWPORT_W / 2, VIEWPORT_H * 0.2);
+
+  textSize(12);
+  fill('#55AA55');
+  textAlign(CENTER, CENTER);
+  text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.32);
+
+  // Options
+  const cx = VIEWPORT_W * 0.25;
+  textAlign(LEFT, CENTER);
+  const opts = ['FIXED TURRET', 'ROTATING TURRET'];
+  const optY = [VIEWPORT_H * 0.44, VIEWPORT_H * 0.55];
+
+  for (let i = 0; i < opts.length; i++) {
+    const sel = i === _controlCursor;
+    fill(sel ? CLR_PRIMARY : '#55AA55');
+    textSize(18);
+    text(`${sel ? '>' : ' '}  ${opts[i]}`, cx, optY[i]);
+  }
+
+  // Mode hints
+  textSize(11);
+  fill('#55AA55');
+  if (_controlCursor === 0) {
+    text('W / UP      MOVE FORWARD', cx, VIEWPORT_H * 0.67);
+    text('S / DOWN    MOVE BACKWARD', cx, VIEWPORT_H * 0.73);
+    text('A / D       ROTATE TANK', cx, VIEWPORT_H * 0.79);
+    text('SPACE       FIRE', cx, VIEWPORT_H * 0.85);
+  } else {
+    text('A / D              ROTATE HULL', cx, VIEWPORT_H * 0.64);
+    text('SHIFT + A / D      ROTATE TURRET', cx, VIEWPORT_H * 0.71);
+    text('SHIFT + W          RESET TURRET TO FRONT', cx, VIEWPORT_H * 0.78);
+    text('SPACE              FIRE', cx, VIEWPORT_H * 0.85);
+  }
+
+  fill('#55AA55');
+  textSize(10);
+  textAlign(CENTER, CENTER);
+  text('UP / DOWN  SELECT       SPACE  CONFIRM', VIEWPORT_W / 2, VIEWPORT_H * 0.93);
+
+  pop();
+}
+
+function _drawHighScoreTable() {
+  const scores = _highScores;
+  push();
+  noStroke();
+  textFont('monospace');
+  textAlign(LEFT, CENTER);
+
+  const rx = VIEWPORT_W * 0.57; // left edge of table
+  let ry = VIEWPORT_H * 0.38;
+  const rowH = VIEWPORT_H * 0.063;
+
+  textSize(11);
+  fill('#55AA55');
+  text('── HIGH SCORES ──────────────', rx, ry);
+  ry += rowH * 0.85;
+
+  textSize(11);
+  fill('#55AA55');
+  text('#   SCORE     WAVE', rx, ry);
+  ry += rowH * 0.75;
+
+  if (scores.length === 0) {
+    textSize(11);
+    fill('#55AA55');
+    text('  no scores yet', rx, ry);
+  } else {
+    for (let i = 0; i < scores.length; i++) {
+      const entry = scores[i];
+      const rank = String(i + 1).padStart(2, ' ');
+      const sc = String(entry.score).padStart(7, '0');
+      const wv = String(entry.wave).padStart(4, ' ');
+      textSize(11);
+      fill(i === 0 ? '#FFFF44' : CLR_PRIMARY);
+      text(`${rank}  ${sc}   ${wv}`, rx, ry);
+      ry += rowH;
+    }
   }
   pop();
 }
@@ -224,16 +433,39 @@ function _drawTitleDeco() {
 // ═══════════════════════════════════════════════════════════════════════════
 function drawPlaying() {
   // ── UPDATE ────────────────────────────────────────────────────────────────
-  const shotFired = player.handleInput(keys, playerBullets);
-  if (shotFired) alertEnemiesInSection(player.x, player.y);
+  // Apply active power-up + upgrade modifiers each frame before input
+  const baseFireRate = Math.max(400, PLAYER_FIRE_RATE_MS - upgrades.reload * 300);
+  player.fireRateMs = puActive(PU_RAPID) ? baseFireRate / 3 : baseFireRate;
+
+  const shotFired = player.handleInput(
+    keys,
+    playerBullets,
+    puActive(PU_SPEED),
+    puActive(PU_RICOCHET),
+    player._speedBonus ?? 0,
+    BULLET_SPEED + (player._bulletSpeedBonus ?? 0),
+  );
+  if (shotFired) {
+    alertEnemiesInSection(player.x, player.y);
+    particles.push(new MuzzleFlash(player.x, player.y, player.firingAngle, player.size));
+  }
   player.update();
   camera.follow(player.x, player.y);
 
   for (const e of enemies) {
     const fired = e.update(player, enemyBullets);
-    if (fired) alertEnemiesInSection(e.x, e.y);
+    if (fired) {
+      alertEnemiesInSection(e.x, e.y);
+      particles.push(new MuzzleFlash(e.x, e.y, e.angle, e.size));
+    }
   }
   for (const b of bunkers) b.update(enemies);
+  for (const t of turrets) {
+    if (t.alive) {
+      const fired = t.update(player, enemyBullets);
+      if (fired) particles.push(new MuzzleFlash(t.x, t.y, t.angle, t.size));
+    }
+  }
   for (const b of playerBullets) b.update();
   for (const b of enemyBullets) b.update();
   for (const particle of particles) particle.update();
@@ -246,6 +478,7 @@ function drawPlaying() {
   enemyBullets = enemyBullets.filter((b) => b.alive);
   particles = particles.filter((particle) => particle.alive);
   mines = mines.filter((mine) => mine.alive);
+  powerups = powerups.filter((p) => p.alive);
 
   // ── DRAW WORLD ────────────────────────────────────────────────────────────
   camera.begin();
@@ -272,6 +505,16 @@ function drawPlaying() {
     if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
   }
 
+  // Turrets
+  for (const t of turrets) {
+    if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
+  }
+
+  // Power-ups
+  for (const p of powerups) {
+    if (p.alive && camera.isVisible(p.x, p.y, p.size * 2)) p.draw();
+  }
+
   // Particles (explosions)
   for (const particle of particles) particle.draw();
 
@@ -292,7 +535,10 @@ function drawPlaying() {
   // ── HUD / RADAR (screen space) ────────────────────────────────────────────
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers, mines);
+  radar.draw(player, enemies, obstacles, bunkers, mines, turrets);
+
+  // Power-up status bar
+  _drawPowerupHUD();
 
   // Danger indicator when at least one enemy is actively hunting the player
   const danger = enemies.some((e) => e.alive && e.isAlerted());
@@ -309,6 +555,8 @@ function drawPlaying() {
   if (aliveEnemies.length === 0 && !canSpawnMore) {
     wave++;
     waveClearTimer = WAVE_CLEAR_DELAY;
+    _waveClearShopReady = false;
+    _shopCursor = 0;
     gameState = STATE_WAVECLEAR;
   }
 }
@@ -332,23 +580,32 @@ function drawWaveClear() {
   for (const mine of mines) {
     if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
   }
+  for (const t of turrets) {
+    if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
+  }
   camera.end();
 
-  radar.draw(player, [], obstacles, bunkers, mines);
+  radar.draw(player, [], obstacles, bunkers, mines, turrets);
   hud.draw(player, wave - 1, 0);
 
-  hud.drawCentreMessage('SECTOR CLEAR', 36, 0.38);
-  hud.drawSmallCentreMessage(`WAVE ${wave - 1} COMPLETE`, 18, 0.5);
-  hud.drawSmallCentreMessage(`SCORE: ${String(player.score).padStart(7, '0')}`, 14, 0.6);
+  if (!_waveClearShopReady) {
+    // Phase 1: 3-second countdown — completion message only
+    hud.drawCentreMessage('SECTOR CLEAR', 36, 0.32);
+    hud.drawSmallCentreMessage(`WAVE ${wave - 1} COMPLETE`, 18, 0.42);
 
-  if (frameCount % 50 < 32) {
-    hud.drawSmallCentreMessage(`PREPARING WAVE ${wave}...`, 14, 0.7);
-  }
+    const nextIsBoss = wave % BOSS_WAVE_INTERVAL === 0;
+    if (nextIsBoss && frameCount % 40 < 24) {
+      hud.drawSmallCentreMessage('⚠  BOSS  INCOMING  ⚠', 16, 0.6);
+    }
 
-  waveClearTimer--;
-  if (waveClearTimer <= 0) {
-    spawnWave(wave);
-    gameState = STATE_PLAYING;
+    waveClearTimer--;
+    if (waveClearTimer <= 0) {
+      _waveClearShopReady = true;
+    }
+  } else {
+    // Phase 2: shop — player selects upgrades then starts next wave
+    hud.drawSmallCentreMessage(`WAVE ${wave - 1} COMPLETE  —  UPGRADE YOUR TANK`, 14, 0.18);
+    _drawShop();
   }
 }
 
@@ -388,6 +645,9 @@ function drawDead() {
   for (const mine of mines) {
     if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
   }
+  for (const t of turrets) {
+    if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
+  }
   for (const particle of particles) particle.draw();
   for (const e of enemies) {
     if (e.alive && camera.isVisible(e.x, e.y, e.size * 2)) e.draw();
@@ -399,7 +659,7 @@ function drawDead() {
 
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers, mines);
+  radar.draw(player, enemies, obstacles, bunkers, mines, turrets);
 
   hud.drawCentreMessage('TANK DESTROYED', 30, 0.45);
   const secsLeft = Math.ceil((deadTimer - millis()) / 1000);
@@ -409,6 +669,7 @@ function drawDead() {
 
   if (millis() >= deadTimer) {
     player.respawn();
+    _reapplyUpgrades(); // restore purchased stats after respawn resets them
     gameState = STATE_PLAYING;
   }
 }
@@ -417,12 +678,37 @@ function drawDead() {
 // GAME OVER
 // ═══════════════════════════════════════════════════════════════════════════
 function drawGameOver() {
-  hud.drawCentreMessage('GAME  OVER', 42, 0.32);
-  hud.drawSmallCentreMessage(`FINAL SCORE: ${String(player.score).padStart(7, '0')}`, 18, 0.46);
-  hud.drawSmallCentreMessage(`WAVE REACHED: ${wave}`, 14, 0.56);
+  hud.drawCentreMessage('GAME  OVER', 42, 0.2);
+  hud.drawSmallCentreMessage(`FINAL SCORE: ${String(player.score).padStart(7, '0')}`, 18, 0.32);
+  hud.drawSmallCentreMessage(`WAVE REACHED: ${wave}`, 14, 0.4);
+
+  if (_lastScoreIsHigh && frameCount % 40 < 28) {
+    hud.drawSmallCentreMessage('★  NEW  HIGH  SCORE  ★', 16, 0.5);
+  }
+
+  // Mini high-score table
+  push();
+  noStroke();
+  textFont('monospace');
+  textAlign(CENTER, CENTER);
+  textSize(11);
+  fill('#336633');
+  text('── TOP SCORES ──', VIEWPORT_W / 2, VIEWPORT_H * 0.59);
+
+  for (let i = 0; i < Math.min(_highScores.length, 5); i++) {
+    const entry = _highScores[i];
+    const rank = String(i + 1).padStart(2, ' ');
+    const sc = String(entry.score).padStart(7, '0');
+    const wv = String(entry.wave).padStart(3, ' ');
+    const isNew = _lastScoreIsHigh && entry.score === player.score && i === 0;
+    fill(isNew ? '#FFFF44' : CLR_PRIMARY);
+    textSize(11);
+    text(`${rank}  ${sc}   W${wv}`, VIEWPORT_W / 2, VIEWPORT_H * (0.65 + i * 0.063));
+  }
+  pop();
 
   if (frameCount % 60 < 42) {
-    hud.drawSmallCentreMessage('PRESS  SPACE  TO  RESTART', 14, 0.7);
+    hud.drawSmallCentreMessage('PRESS  SPACE  TO  RESTART', 14, 0.94);
   }
 }
 
@@ -468,16 +754,42 @@ function drawGroundGrid() {
 // COLLISION DETECTION
 // ═══════════════════════════════════════════════════════════════════════════
 function handleCollisions() {
-  // 1. Player bullets vs enemies
+  // 1. Player bullets vs enemies (including Boss)
   for (const b of playerBullets) {
     if (!b.alive) continue;
     for (const e of enemies) {
       if (!e.alive) continue;
       if (circlesOverlap(b.x, b.y, 4, e.x, e.y, e.radius)) {
         b.alive = false;
-        e.alive = false;
-        player.score += e.value;
-        spawnExplosion(e.x, e.y, CLR_ENEMY);
+        // Boss uses multi-hit; regular enemies die immediately
+        const killed = typeof e.hit === 'function' ? e.hit() : ((e.alive = false), true);
+        if (killed) {
+          player.score += e.value;
+          const col = e instanceof Boss ? CLR_BOSS : CLR_ENEMY;
+          spawnExplosion(e.x, e.y, col, e instanceof Boss ? 10 : 4);
+        } else {
+          // Boss took a hit but survived — spawn a spark to give feedback
+          spawnSpark(b.x, b.y);
+        }
+        break;
+      }
+    }
+  }
+
+  // 1b. Player bullets vs turrets
+  for (const b of playerBullets) {
+    if (!b.alive) continue;
+    for (const t of turrets) {
+      if (!t.alive) continue;
+      if (circlesOverlap(b.x, b.y, 4, t.x, t.y, t.radius)) {
+        b.alive = false;
+        const killed = t.hit();
+        if (killed) {
+          player.score += t.value;
+          spawnExplosion(t.x, t.y, CLR_TURRET, 5);
+        } else {
+          spawnSpark(b.x, b.y);
+        }
         break;
       }
     }
@@ -485,28 +797,54 @@ function handleCollisions() {
 
   // 2. Enemy bullets vs player
   for (const b of enemyBullets) {
-    if (!b.alive || !player.alive) continue; // !player.alive guards against double-hit same frame
+    if (!b.alive || !player.alive) continue;
     if (circlesOverlap(b.x, b.y, 4, player.x, player.y, player.radius)) {
       b.alive = false;
+      // Shield absorbs one hit
+      if (pu.shield) {
+        pu.shield = false;
+        spawnSpark(player.x, player.y); // visual feedback
+        continue;
+      }
       const deathX = player.x;
       const deathY = player.y;
       const killed = player.hit();
       if (killed) {
-        spawnExplosion(deathX, deathY, CLR_PRIMARY);
+        spawnExplosion(deathX, deathY, CLR_PRIMARY, 7);
         deadTimer = millis() + 2000;
-        gameState = player.lives > 0 ? STATE_DEAD : STATE_GAMEOVER;
+        gameState = player.lives > 0 ? STATE_DEAD : triggerGameOver();
       }
     }
   }
 
-  // 3. All bullets vs obstacles
-  const allBullets = [...playerBullets, ...enemyBullets];
-  for (const b of allBullets) {
+  // 3a. Player bullets vs obstacles — damage and potentially destroy.
+  // Ricochet-capable bullets that haven't bounced yet are skipped here and
+  // handled by section 11b so they reflect off the surface instead.
+  for (const b of playerBullets) {
+    if (!b.alive) continue;
+    if (b.canBounce && !b.bounced) continue; // ricochet handles this
+    for (const o of obstacles) {
+      if (!o.alive) continue;
+      if (circlesOverlap(b.x, b.y, 4, o.x, o.y, o.radius)) {
+        b.alive = false;
+        spawnSpark(b.x, b.y);
+        if (o.hit()) {
+          // Obstacle destroyed — shatter into particles and leave a crater
+          spawnExplosion(o.x, o.y, CLR_OBSTACLE, 3);
+        }
+        break;
+      }
+    }
+  }
+  // Remove destroyed obstacles so they no longer block movement or bullets.
+  obstacles = obstacles.filter((o) => o.alive);
+
+  // 3b. Enemy bullets vs obstacles — bullets die, obstacles are indestructible to enemies
+  for (const b of enemyBullets) {
     if (!b.alive) continue;
     for (const o of obstacles) {
       if (circlesOverlap(b.x, b.y, 4, o.x, o.y, o.radius)) {
         b.alive = false;
-        // Small spark at impact
         spawnSpark(b.x, b.y);
         break;
       }
@@ -567,6 +905,15 @@ function handleCollisions() {
     }
   }
 
+  // 9b. Player & enemies vs turrets (push apart — turrets are solid)
+  for (const t of turrets) {
+    if (!t.alive) continue;
+    pushApart(player, t);
+    for (const e of enemies) {
+      if (e.alive) pushApart(e, t);
+    }
+  }
+
   // 10. Mines — proximity flash + contact explosion
   for (const mine of mines) {
     if (!mine.alive) continue;
@@ -583,15 +930,20 @@ function handleCollisions() {
         mine.alive = false;
         // Shockwave expanding-ring animation
         particles.push(new Shockwave(mine.x, mine.y));
-        spawnExplosion(mine.x, mine.y, CLR_MINE);
+        spawnExplosion(mine.x, mine.y, CLR_MINE, 10);
 
         // Blast: damage all tanks within MINE_BLAST_R of the mine centre
         if (player.alive && isTankInBlast(player.x, player.y, mine.x, mine.y, MINE_BLAST_R)) {
-          const killed = player.hit();
-          if (killed) {
-            spawnExplosion(player.x, player.y, CLR_PRIMARY);
-            deadTimer = millis() + 2000;
-            gameState = player.lives > 0 ? STATE_DEAD : STATE_GAMEOVER;
+          if (pu.shield) {
+            pu.shield = false;
+            spawnSpark(player.x, player.y);
+          } else {
+            const killed = player.hit();
+            if (killed) {
+              spawnExplosion(player.x, player.y, CLR_PRIMARY, 7);
+              deadTimer = millis() + 2000;
+              gameState = player.lives > 0 ? STATE_DEAD : triggerGameOver();
+            }
           }
         }
         for (const e of enemies) {
@@ -606,16 +958,239 @@ function handleCollisions() {
       }
     }
   }
+
+  // 11. Player picks up power-ups
+  for (const p of powerups) {
+    if (!p.alive) continue;
+    if (!player.alive) continue;
+    const dx = player.x - p.x;
+    const dy = player.y - p.y;
+    if (dx * dx + dy * dy < (player.radius + p.radius) ** 2) {
+      p.alive = false;
+      _activatePowerup(p.type);
+    }
+  }
+
+  // 11b. Ricochet — bounce player bullets off obstacles once; also damages obstacle
+  if (puActive(PU_RICOCHET)) {
+    for (const b of playerBullets) {
+      if (!b.alive || b.bounced) continue;
+      for (const o of obstacles) {
+        if (!o.alive) continue;
+        if (!circlesOverlap(b.x, b.y, 4, o.x, o.y, o.radius)) continue;
+        // Reflect velocity off the normal from obstacle centre to bullet
+        const nx = b.x - o.x;
+        const ny = b.y - o.y;
+        const len = Math.sqrt(nx * nx + ny * ny) || 1;
+        const dot = b.vx * (nx / len) + b.vy * (ny / len);
+        b.vx -= 2 * dot * (nx / len);
+        b.vy -= 2 * dot * (ny / len);
+        b.bounced = true;
+        // Damage the obstacle (but don't kill the bullet — it bounced)
+        if (o.hit()) {
+          spawnExplosion(o.x, o.y, CLR_OBSTACLE, 3);
+        }
+        break;
+      }
+    }
+  }
+  // Remove any obstacles destroyed by ricochet bounces
+  obstacles = obstacles.filter((o) => o.alive);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EXPLOSIONS / SPARKS
 // ═══════════════════════════════════════════════════════════════════════════
-function spawnExplosion(x, y, col = CLR_CRATER) {
+function _drawPowerupHUD() {
+  const active = [];
+  if (pu.shield) active.push({ label: 'SHIELD', col: '#00FFFF' });
+  if (puActive(PU_RAPID)) {
+    const secs = Math.ceil((pu.rapidUntil - millis()) / 1000);
+    active.push({ label: `RAPID ${secs}s`, col: '#FF8800' });
+  }
+  if (puActive(PU_SPEED)) {
+    const secs = Math.ceil((pu.speedUntil - millis()) / 1000);
+    active.push({ label: `SPEED ${secs}s`, col: '#FFFF00' });
+  }
+  if (puActive(PU_RICOCHET)) {
+    const secs = Math.ceil((pu.ricochetUntil - millis()) / 1000);
+    active.push({ label: `RICOCHET ${secs}s`, col: '#FF44FF' });
+  }
+  if (active.length === 0) return;
+
+  push();
+  noStroke();
+  textFont('monospace');
+  textSize(11);
+  textAlign(LEFT, BOTTOM);
+  let bx = 8;
+  for (const item of active) {
+    fill(item.col);
+    text(`[${item.label}]`, bx, VIEWPORT_H - 28);
+    bx += item.label.length * 7.5 + 20;
+  }
+  pop();
+}
+
+// ── Shop helpers ──────────────────────────────────────────────────────────
+function _shopBuy(idx) {
+  const upg = SHOP_UPGRADES[idx];
+  if (!upg) return;
+  if (upgrades[upg.id] >= upg.cap) {
+    _shopMsg = 'MAX LEVEL';
+    _shopMsgTimer = millis() + 1500;
+    return;
+  }
+  if (player.score < upg.cost) {
+    _shopMsg = 'NOT ENOUGH SCORE';
+    _shopMsgTimer = millis() + 1500;
+    return;
+  }
+  player.score -= upg.cost;
+  upgrades[upg.id]++;
+  _applyUpgrade(upg.id);
+  _shopMsg = 'PURCHASED';
+  _shopMsgTimer = millis() + 1200;
+}
+
+function _applyUpgrade(id) {
+  switch (id) {
+    case 'armour':
+      player.maxHp = (player.maxHp ?? 1) + 1;
+      break;
+    case 'engine':
+      player._speedBonus = (player._speedBonus ?? 0) + 0.8;
+      break;
+    case 'reload':
+      player.fireRateMs = Math.max(400, player.fireRateMs - 300);
+      break;
+    case 'velocity':
+      player._bulletSpeedBonus = (player._bulletSpeedBonus ?? 0) + 3;
+      break;
+    case 'extralife':
+      player.lives = Math.min(5, player.lives + 1);
+      break;
+  }
+}
+
+function _reapplyUpgrades() {
+  // Called on respawn to reapply persistent stats (fireRate, speed etc are reset by respawn)
+  for (const id of Object.keys(upgrades)) {
+    for (let i = 0; i < upgrades[id]; i++) _applyUpgrade(id);
+  }
+}
+
+function _drawShop() {
+  push();
+  noStroke();
+  textFont('monospace');
+  textAlign(LEFT, CENTER);
+
+  const sx = VIEWPORT_W * 0.52;
+  let sy = VIEWPORT_H * 0.28;
+  const rowH = VIEWPORT_H * 0.1;
+
+  textSize(13);
+  fill(CLR_PRIMARY);
+  textAlign(CENTER, CENTER);
+  text('── UPGRADE SHOP ──', VIEWPORT_W * 0.73, sy - rowH * 0.6);
+
+  textSize(10);
+  fill('#336633');
+  textAlign(CENTER, CENTER);
+  text(`SCORE: ${String(player.score).padStart(7, '0')}`, VIEWPORT_W * 0.73, sy - rowH * 0.15);
+
+  for (let i = 0; i < SHOP_UPGRADES.length; i++) {
+    const upg = SHOP_UPGRADES[i];
+    const owned = upgrades[upg.id];
+    const maxed = owned >= upg.cap;
+    const affordable = player.score >= upg.cost;
+    const selected = i === _shopCursor;
+
+    // Colour scheme: maxed = dim green, unaffordable = dim red, selected = white, normal = green
+    const col = maxed ? '#336633' : affordable ? (selected ? '#FFFFFF' : CLR_PRIMARY) : '#553333';
+
+    noStroke();
+    textAlign(LEFT, CENTER);
+    fill(col);
+    textSize(11);
+    text(`${selected ? '> ' : '  '}${upg.label}`, sx + 4, sy);
+    textSize(9);
+    fill(maxed ? '#336633' : selected ? '#AAAAAA' : '#666666');
+    text(upg.desc, sx + 4, sy + rowH * 0.32);
+    textAlign(RIGHT, CENTER);
+    fill(col);
+    textSize(10);
+    text(maxed ? 'MAX' : `${upg.cost}pts  [${owned}/${upg.cap}]`, sx + VIEWPORT_W * 0.42, sy);
+
+    sy += rowH;
+  }
+
+  // START NEXT WAVE row
+  {
+    const selected = _shopCursor === SHOP_UPGRADES.length;
+    const col = selected ? '#FFFFFF' : CLR_PRIMARY;
+    noStroke();
+    textAlign(CENTER, CENTER);
+    fill(col);
+    textSize(12);
+    text(`${selected ? '> ' : '  '}START NEXT WAVE`, VIEWPORT_W * 0.73, sy + rowH * 0.2);
+  }
+
+  if (_shopMsg && millis() < _shopMsgTimer) {
+    textAlign(CENTER, CENTER);
+    fill('#FFFF44');
+    textSize(12);
+    text(_shopMsg, VIEWPORT_W * 0.73, VIEWPORT_H * 0.87);
+  }
+
+  textAlign(CENTER, CENTER);
+  fill('#55AA55');
+  textSize(9);
+  text('W/S NAVIGATE   SPACE BUY / START WAVE', VIEWPORT_W * 0.73, VIEWPORT_H * 0.93);
+
+  pop();
+}
+
+function _activatePowerup(type) {
+  switch (type) {
+    case PU_SHIELD:
+      pu.shield = true;
+      break;
+    case PU_RAPID:
+      pu.rapidUntil = millis() + PU_DURATION_RAPID;
+      break;
+    case PU_SPEED:
+      pu.speedUntil = millis() + PU_DURATION_SPEED;
+      break;
+    case PU_RICOCHET:
+      pu.ricochetUntil = millis() + PU_DURATION_RICOCHET;
+      break;
+    case PU_NUKE:
+      // Kill all alive enemies and turrets in the viewport instantly
+      for (const e of enemies) {
+        if (!e.alive) continue;
+        e.alive = false;
+        player.score += e.value;
+        spawnExplosion(e.x, e.y, CLR_ENEMY, 3);
+      }
+      for (const t of turrets) {
+        if (!t.alive) continue;
+        t.alive = false;
+        player.score += t.value;
+        spawnExplosion(t.x, t.y, CLR_TURRET, 3);
+      }
+      camera.shake(12, 24);
+      break;
+  }
+}
+
+function spawnExplosion(x, y, col = CLR_CRATER, shakeStr = 4) {
   for (let i = 0; i < EXPLOSION_COUNT; i++) {
     particles.push(new Particle(x, y));
   }
   craters.push(new Crater(x, y, col));
+  camera.shake(shakeStr, Math.round(shakeStr * 2));
 }
 
 function spawnSpark(x, y) {
@@ -715,6 +1290,7 @@ function spawnWave(waveNum) {
   craters = [];
   playerBullets = [];
   enemyBullets = [];
+  powerups = spawnPowerups();
 
   // Reset bunker spawn counters for the new wave (bunkers persist; only their state resets)
   for (const b of bunkers) {
@@ -723,10 +1299,12 @@ function spawnWave(waveNum) {
     b._alertTriggered = false;
   }
 
+  const isBossWave = waveNum % BOSS_WAVE_INTERVAL === 0;
   const playerSec = getSectionCoords(player.x, player.y);
 
-  for (let i = 0; i < count; i++) {
-    // Pick a section, avoiding the player's current one
+  // Spawn regular enemies (fewer on boss waves)
+  const regularCount = isBossWave ? Math.max(1, Math.floor(count / 2)) : count;
+  for (let i = 0; i < regularCount; i++) {
     let secCol, secRow;
     let attempts = 0;
     do {
@@ -735,17 +1313,92 @@ function spawnWave(waveNum) {
       attempts++;
     } while (secCol === playerSec.col && secRow === playerSec.row && attempts < 20);
 
-    // Random spawn position inside that section
     const spawnMargin = 120;
     const ex = secCol * SECTION_W + random(spawnMargin, SECTION_W - spawnMargin);
     const ey = secRow * SECTION_H + random(spawnMargin, SECTION_H - spawnMargin);
 
-    const e = new Enemy(ex, ey, secCol, secRow);
-    if (waveNum > 3) {
-      e.value = ENEMY_SCORE_VALUE + (waveNum - 3) * 50;
+    const etype = pickEnemyType(waveNum, Math.random());
+    let e;
+    if (etype === 'scout') {
+      e = new Scout(ex, ey, secCol, secRow);
+    } else if (etype === 'heavy') {
+      e = new HeavyTank(ex, ey, secCol, secRow);
+    } else {
+      e = new Enemy(ex, ey, secCol, secRow);
+      if (waveNum > 3) {
+        e.value = ENEMY_SCORE_VALUE + (waveNum - 3) * 50;
+      }
     }
     enemies.push(e);
   }
+
+  // Spawn the boss in a section opposite the player
+  if (isBossWave) {
+    const bossSecCol = (playerSec.col + Math.floor(SECTION_COLS / 2) + 1) % SECTION_COLS;
+    const bossSecRow = (playerSec.row + Math.floor(SECTION_ROWS / 2) + 1) % SECTION_ROWS;
+    const bossMargin = 200;
+    const bx = bossSecCol * SECTION_W + bossMargin + Math.random() * (SECTION_W - bossMargin * 2);
+    const by = bossSecRow * SECTION_H + bossMargin + Math.random() * (SECTION_H - bossMargin * 2);
+    enemies.push(new Boss(bx, by));
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// POWER-UP GENERATION  (spawned fresh each wave)
+// ═══════════════════════════════════════════════════════════════════════════
+function spawnPowerups() {
+  const types = [PU_SHIELD, PU_RAPID, PU_SPEED, PU_RICOCHET, PU_NUKE];
+  const arr = [];
+  const margin = 200;
+  let attempts = 0;
+  while (arr.length < PU_COUNT && attempts < PU_COUNT * 30) {
+    attempts++;
+    const x = random(margin, WORLD_W - margin);
+    const y = random(margin, WORLD_H - margin);
+    // Keep clear of player start
+    const dxC = x - WORLD_W / 2;
+    const dyC = y - WORLD_H / 2;
+    if (dxC * dxC + dyC * dyC < 300 * 300) continue;
+    const type = types[Math.floor(random(types.length))];
+    arr.push(new PowerUp(x, y, type));
+  }
+  return arr;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TURRET GENERATION
+// ═══════════════════════════════════════════════════════════════════════════
+function generateTurrets() {
+  const arr = [];
+  const margin = OBSTACLE_SPAWN_MARGIN + 60;
+  let attempts = 0;
+  while (arr.length < TURRET_COUNT && attempts < TURRET_COUNT * 30) {
+    attempts++;
+    const x = random(margin, WORLD_W - margin);
+    const y = random(margin, WORLD_H - margin);
+
+    // Keep player start zone clear
+    const dxC = x - WORLD_W / 2;
+    const dyC = y - WORLD_H / 2;
+    if (dxC * dxC + dyC * dyC < 350 * 350) continue;
+
+    // Don't stack on obstacles or other turrets
+    const tooClose =
+      obstacles.some((o) => {
+        const dx = x - o.x;
+        const dy = y - o.y;
+        return dx * dx + dy * dy < 100 * 100;
+      }) ||
+      arr.some((t) => {
+        const dx = x - t.x;
+        const dy = y - t.y;
+        return dx * dx + dy * dy < 300 * 300;
+      });
+    if (tooClose) continue;
+
+    arr.push(new Turret(x, y));
+  }
+  return arr;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -779,13 +1432,27 @@ function generateMines() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// GAME OVER TRIGGER  – saves score and returns STATE_GAMEOVER
+// ═══════════════════════════════════════════════════════════════════════════
+function triggerGameOver() {
+  _lastScoreIsHigh = isHighScore(loadHighScores(), player.score);
+  _highScores = saveHighScore(player.score, wave);
+  return STATE_GAMEOVER;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // INIT GAME
 // ═══════════════════════════════════════════════════════════════════════════
 function initGame() {
   wave = 1;
   particles = [];
+  _waveClearShopReady = false;
+  _shopCursor = 0;
+  _highScores = loadHighScores(); // refresh cache on each new game
+  _lastScoreIsHigh = false;
   player = new Player(WORLD_W / 2, WORLD_H / 2);
   obstacles = generateObstacles();
+  turrets = generateTurrets(); // called after obstacles so placement can avoid them
   bunkers = generateBunkers();
   mines = generateMines(); // called after obstacles so placement can avoid them
   camera.follow(player.x, player.y);
@@ -815,10 +1482,23 @@ function pollGamepad() {
   const ry = gp.axes[3] ?? 0; // right stick vertical
 
   // OR fresh gamepad state on top of the keyboard state already set by keyIsDown() in draw().
-  if (ax < -DEADZONE || rx < -DEADZONE || !!gp.buttons[14]?.pressed) keys.left = true;
-  if (ax > DEADZONE || rx > DEADZONE || !!gp.buttons[15]?.pressed) keys.right = true;
-  if (ay < -DEADZONE || ry < -DEADZONE || !!gp.buttons[12]?.pressed) keys.up = true;
-  if (ay > DEADZONE || ry > DEADZONE || !!gp.buttons[13]?.pressed) keys.down = true;
+  if (controlMode === CTRL_ROTATING) {
+    // Hull: left stick + D-pad only (right stick reserved for turret)
+    if (ax < -DEADZONE || !!gp.buttons[14]?.pressed) keys.left = true;
+    if (ax > DEADZONE || !!gp.buttons[15]?.pressed) keys.right = true;
+    if (ay < -DEADZONE || !!gp.buttons[12]?.pressed) keys.up = true;
+    if (ay > DEADZONE || !!gp.buttons[13]?.pressed) keys.down = true;
+    // Turret: right stick X rotates, right stick Y-up resets
+    if (rx < -DEADZONE) keys.turretLeft = true;
+    if (rx > DEADZONE) keys.turretRight = true;
+    if (ry < -DEADZONE) keys.turretReset = true;
+  } else {
+    // Fixed mode — right stick also drives hull (original behaviour)
+    if (ax < -DEADZONE || rx < -DEADZONE || !!gp.buttons[14]?.pressed) keys.left = true;
+    if (ax > DEADZONE || rx > DEADZONE || !!gp.buttons[15]?.pressed) keys.right = true;
+    if (ay < -DEADZONE || ry < -DEADZONE || !!gp.buttons[12]?.pressed) keys.up = true;
+    if (ay > DEADZONE || ry > DEADZONE || !!gp.buttons[13]?.pressed) keys.down = true;
+  }
 
   // Fire: A/Cross (0), right trigger (7), or right bumper (5)
   const fireNow = !!(gp.buttons[0]?.pressed || gp.buttons[7]?.pressed || gp.buttons[5]?.pressed);
@@ -826,10 +1506,31 @@ function pollGamepad() {
 
   // Start / restart on title and game-over screens (rising edge only)
   if (fireNow && !_prevGamepadFire) {
-    if (gameState === STATE_TITLE || gameState === STATE_GAMEOVER) {
+    if (gameState === STATE_TITLE) {
+      if (_titleCursor === 0) {
+        initGame();
+      } else {
+        gameState = STATE_CONTROLS;
+      }
+    } else if (gameState === STATE_CONTROLS) {
+      gameState = STATE_TITLE;
+    } else if (gameState === STATE_GAMEOVER) {
       initGame();
     }
   }
+  // Controls screen — cycle option with D-pad up/down (rising edge)
+  const dpadUp = !!gp.buttons[12]?.pressed;
+  const dpadDown = !!gp.buttons[13]?.pressed;
+  if (
+    gameState === STATE_CONTROLS &&
+    (dpadUp || dpadDown) &&
+    !((_prevDpadUp && dpadUp) || (_prevDpadDown && dpadDown))
+  ) {
+    _controlCursor = (_controlCursor + 1) % 2;
+    controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
+  }
+  _prevDpadUp = dpadUp;
+  _prevDpadDown = dpadDown;
   _prevGamepadFire = fireNow;
 }
 
@@ -838,10 +1539,52 @@ function pollGamepad() {
 // ═══════════════════════════════════════════════════════════════════════════
 function keyPressed() {
   // All key state (including fire) is polled via keyIsDown() in draw().
-  // keyPressed is only needed for one-shot game-start/restart actions.
+  // keyPressed is only needed for one-shot navigation/action events.
+
+  // Title screen — cycle main menu cursor
+  if (gameState === STATE_TITLE) {
+    if (keyCode === UP_ARROW || keyCode === 87 || keyCode === DOWN_ARROW || keyCode === 83) {
+      _titleCursor = (_titleCursor + 1) % 2;
+    }
+  }
+
+  // Controls screen — cycle option cursor and update mode immediately
+  if (gameState === STATE_CONTROLS) {
+    if (keyCode === UP_ARROW || keyCode === 87 || keyCode === DOWN_ARROW || keyCode === 83) {
+      _controlCursor = (_controlCursor + 1) % 2;
+      controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
+    }
+  }
+
+  // Space / fire — context-sensitive action
   if (key === ' ') {
-    if (gameState === STATE_TITLE || gameState === STATE_GAMEOVER) {
+    if (gameState === STATE_TITLE) {
+      if (_titleCursor === 0) {
+        initGame(); // START GAME
+      } else {
+        gameState = STATE_CONTROLS; // enter control mode screen
+      }
+    } else if (gameState === STATE_CONTROLS) {
+      gameState = STATE_TITLE; // confirm and return
+    } else if (gameState === STATE_GAMEOVER) {
       initGame();
+    } else if (gameState === STATE_WAVECLEAR && _waveClearShopReady) {
+      if (_shopCursor === SHOP_UPGRADES.length) {
+        spawnWave(wave);
+        gameState = STATE_PLAYING;
+      } else {
+        _shopBuy(_shopCursor);
+      }
+    }
+  }
+
+  if (gameState === STATE_WAVECLEAR && _waveClearShopReady) {
+    const total = SHOP_UPGRADES.length + 1; // upgrades + START NEXT WAVE
+    if (keyCode === UP_ARROW || keyCode === 87) {
+      _shopCursor = (_shopCursor - 1 + total) % total;
+    }
+    if (keyCode === DOWN_ARROW || keyCode === 83) {
+      _shopCursor = (_shopCursor + 1) % total;
     }
   }
   // Prevent page scroll on arrow/space keys
@@ -852,4 +1595,35 @@ function keyReleased() {
   // No manual key state to clear — all keys polled via keyIsDown() in draw().
 }
 
-export { setup, draw, keyPressed, keyReleased };
+function mousePressed() {
+  if (gameState === STATE_TITLE) {
+    const cx = VIEWPORT_W * 0.2;
+    const cw = VIEWPORT_W * 0.52;
+    const item0y = VIEWPORT_H * 0.5;
+    const item1y = VIEWPORT_H * 0.62;
+    const hitH = 16;
+    if (mouseX >= cx && mouseX <= cx + cw) {
+      if (Math.abs(mouseY - item0y) < hitH) initGame();
+      else if (Math.abs(mouseY - item1y) < hitH) gameState = STATE_CONTROLS;
+    }
+  } else if (gameState === STATE_CONTROLS) {
+    const cx = VIEWPORT_W * 0.25;
+    const cw = VIEWPORT_W * 0.5;
+    const opt0y = VIEWPORT_H * 0.44;
+    const opt1y = VIEWPORT_H * 0.55;
+    const hitH = 16;
+    if (mouseX >= cx && mouseX <= cx + cw) {
+      if (Math.abs(mouseY - opt0y) < hitH) {
+        _controlCursor = 0;
+        controlMode = CTRL_FIXED;
+        gameState = STATE_TITLE;
+      } else if (Math.abs(mouseY - opt1y) < hitH) {
+        _controlCursor = 1;
+        controlMode = CTRL_ROTATING;
+        gameState = STATE_TITLE;
+      }
+    }
+  }
+}
+
+export { setup, draw, keyPressed, keyReleased, mousePressed };

@@ -85,7 +85,7 @@ Stroke weights: tanks = 2px, bullets = 1.5px, obstacles = 1.5px, radar = 1px.
 2. Craters
 3. Obstacles
 4. Mines
-5. Explosion particles / shockwaves
+5. Explosion particles / shockwaves / muzzle flashes
 6. Enemy tanks (with FOV cones)
 7. Bullets
 8. Player tank
@@ -157,6 +157,26 @@ scout.fireRateMs = 3500; // but shoots slowly
 
 ---
 
+## Screen Shake
+
+Implemented on the `Camera` class. When `camera.shake(amount, frames)` is called, the camera applies a random pixel offset each frame for the given number of frames, decaying by ×0.85 per frame. Only upgrades if the new shake is stronger than any currently active shake.
+
+| Event                    | Shake amount | Frames |
+| ------------------------ | ------------ | ------ |
+| Enemy / bunker explosion | 4 px         | 8      |
+| Player death             | 7 px         | 14     |
+| Mine explosion           | 10 px        | 20     |
+
+`spawnExplosion(x, y, col, shakeStr)` calls `camera.shake()` internally. The default `shakeStr` is 4; mine and player-death call sites pass 10 and 7 respectively.
+
+---
+
+## Muzzle Flash
+
+A `MuzzleFlash` particle is pushed into the shared `particles[]` array whenever any tank fires successfully. It renders as a small filled circle at the barrel tip, fading from white-yellow to transparent over ~5 frames. Radius scales with tank size (`tankSize × 0.4`). The flash position matches the bullet spawn point (`tankSize × 1.7` ahead of the tank centre).
+
+---
+
 ## Obstacles
 
 120 obstacles are generated once per game and persist for its entire duration. Three wireframe types:
@@ -169,7 +189,24 @@ scout.fireRateMs = 3500; // but shoots slowly
 
 **Generation:** rejection sampling. Each candidate position is rejected if it is within `OBSTACLE_MIN_PLAYER_DIST` (200 units) of the world centre, or within `OBSTACLE_MAX_SIZE × 2.8` of another obstacle. Up to 12× attempts per obstacle.
 
-**Collision:** circle broadphase (`radius = size × 0.85`). Tanks are pushed apart from obstacles using a simple overlap-resolution vector. Bullets are destroyed on contact. Craters use identical collision logic.
+**Collision:** circle broadphase (`radius = size × 0.85`). Tanks are pushed apart from obstacles using a simple overlap-resolution vector. Craters use identical collision logic.
+
+### Destructible Obstacles
+
+Obstacles take **3 player bullet hits** (`OBSTACLE_HP = 3`) before shattering. Enemy bullets destroy on contact without damaging the obstacle.
+
+| HP remaining | Visual effect                                                      |
+| ------------ | ------------------------------------------------------------------ |
+| 3 (full)     | Full brightness (`CLR_OBSTACLE`, opacity 1.0)                      |
+| 2            | Slightly dimmed (opacity ≈ 0.78)                                   |
+| 1            | Noticeably dim (opacity ≈ 0.57)                                    |
+| 0 (dead)     | Removed from `obstacles[]`; shatter explosion + crater left behind |
+
+On each hit the obstacle flashes bright green (`CLR_BULLET_PLR`) for 6 frames. On destruction, `spawnExplosion` is called (12 particles + crater) and the camera shakes with strength 3.
+
+Opacity is computed by the pure function `obstacleOpacity(hp, maxHp)` → `0.35 + 0.65 × (hp / maxHp)`.
+
+**Ricochet interaction:** ricochet-capable player bullets are excluded from section 3a of the collision handler and bounce off the obstacle surface (section 11b) — dealing one damage hit per bounce.
 
 ---
 
@@ -177,16 +214,16 @@ scout.fireRateMs = 3500; // but shoots slowly
 
 10 mines are randomly placed once per game and persist for its entire duration (they are not reset between waves).
 
-| Property              | Value                                           |
-| --------------------- | ----------------------------------------------- |
-| Count                 | 10                                              |
-| Radius                | 8 units (contact + drawing)                     |
-| Proximity trigger     | Any tank centre within `MINE_SIZE × 10` (80 u)  |
-| Contact trigger       | `circlesOverlap(tank, mine)` — edge touches edge |
-| Blast radius          | `PLAYER_SIZE × 3` = 54 units                    |
-| Bullet interaction    | None — bullets pass through mines               |
-| Push-apart            | None — tanks walk over/onto them                |
-| Placement exclusions  | Same rejection rules as obstacles (200-unit clear zone around world centre; not stacked on obstacles) |
+| Property             | Value                                                                                                 |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| Count                | 10                                                                                                    |
+| Radius               | 8 units (contact + drawing)                                                                           |
+| Proximity trigger    | Any tank centre within `MINE_SIZE × 10` (80 u)                                                        |
+| Contact trigger      | `circlesOverlap(tank, mine)` — edge touches edge                                                      |
+| Blast radius         | `PLAYER_SIZE × 3` = 54 units                                                                          |
+| Bullet interaction   | None — bullets pass through mines                                                                     |
+| Push-apart           | None — tanks walk over/onto them                                                                      |
+| Placement exclusions | Same rejection rules as obstacles (200-unit clear zone around world centre; not stacked on obstacles) |
 
 ### Behaviour
 
@@ -220,11 +257,11 @@ Mines appear as 3px dots on the radar — yellow when idle, orange when a tank i
 
 Mine geometry is extracted into three exported pure functions to support unit testing independently of p5:
 
-| Function | Purpose |
-|---|---|
-| `isTankNearMine(tx, ty, mx, my, proximityR)` | Returns `true` if tank centre is within proximity radius |
+| Function                                              | Purpose                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `isTankNearMine(tx, ty, mx, my, proximityR)`          | Returns `true` if tank centre is within proximity radius                        |
 | `isTankContactMine(tx, ty, tRadius, mx, my, mRadius)` | Returns `true` if tank and mine circles overlap (delegates to `circlesOverlap`) |
-| `isTankInBlast(tx, ty, mx, my, blastR)` | Returns `true` if tank centre is within blast radius |
+| `isTankInBlast(tx, ty, mx, my, blastR)`               | Returns `true` if tank centre is within blast radius                            |
 
 ---
 
@@ -324,6 +361,182 @@ Scale: `RADAR_SCALE_X = RADAR_W / WORLD_W` (and Y equivalent), so every world po
 
 ---
 
+## High Score Table
+
+Top 10 scores are persisted in `localStorage` under the key `zob2d_hiscores` as a JSON array of `{ score, wave }` objects sorted descending by score.
+
+| When             | What happens                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| Game over        | `triggerGameOver()` saves the score, refreshes the in-memory cache, sets `_lastScoreIsHigh` flag |
+| Title screen     | Table rendered in right column — rank, zero-padded score, wave reached; top entry in yellow      |
+| Game-over screen | Top 5 entries shown; flashing "★ NEW HIGH SCORE ★" banner if current run qualified               |
+| `initGame()`     | Cache refreshed from `localStorage`; `_lastScoreIsHigh` reset                                    |
+
+Pure logic extracted to `src/utils.js`:
+
+- `insertHighScore(scores, entry, maxEntries=10)` — inserts and trims to top N, returns new sorted array (no mutation)
+- `isHighScore(scores, score, maxEntries=10)` — returns `true` if score qualifies for the table
+
+---
+
+## Power-Ups
+
+3 power-ups spawn on the map at the start of each wave (reset with craters/bullets). The player collects them by driving over them.
+
+| Type        | Letter | Colour  | Effect                                                      | Duration  |
+| ----------- | ------ | ------- | ----------------------------------------------------------- | --------- |
+| Shield      | S      | Cyan    | Absorbs the next bullet or mine-blast hit                   | Until hit |
+| Rapid Fire  | R      | Orange  | Fire rate ×3                                                | 10 s      |
+| Speed Boost | V      | Yellow  | Movement speed ×1.5                                         | 8 s       |
+| Ricochet    | B      | Magenta | Player bullets bounce once off obstacles                    | 15 s      |
+| Nuke        | N      | Red     | Instantly kills all alive enemies and turrets; screen shake | Instant   |
+
+### Visual
+
+Each power-up is a pulsing animated shape (rotating outer square + inner diamond) with the single-letter type code in the centre. The pulse is driven by a per-instance sine phase.
+
+### Active Effects HUD
+
+A status bar is drawn at the bottom-left of the screen showing `[TYPE Xs]` labels for each active timed effect with the seconds remaining. Shield shows `[SHIELD]` with no timer.
+
+### Collision
+
+- Player drives over a power-up (circle overlap with `PU_SIZE` radius) → collected and activated
+- Shield is consumed on the first bullet or mine-blast hit that would otherwise damage the player
+- Ricochet: each frame during the effect, player bullets that overlap an obstacle have their velocity reflected along the collision normal; bullets bounce at most once (`bounced` flag)
+- Nuke activates immediately on pickup, triggering `spawnExplosion` for each enemy/turret
+
+### Pure Utility Functions (`src/utils.js`)
+
+- `isPowerupActive(expiresAt, now)` — returns `true` if the power-up timestamp hasn't passed
+- `powerupSecsLeft(expiresAt, now)` — returns remaining seconds rounded up (0 if expired)
+
+---
+
+## Upgrade Shop
+
+Shown during the wave-clear pause (`STATE_WAVECLEAR`) on the right side of the screen. The player uses **W / S** to navigate rows and **Space** to purchase. Upgrades are permanent for the run and persist through death (reapplied on respawn via `_reapplyUpgrades()`).
+
+| Upgrade         | Cost | Effect                                                   | Cap |
+| --------------- | ---- | -------------------------------------------------------- | --- |
+| Hull Armour     | 500  | +1 max HP per life (player can take 2 hits before dying) | 2   |
+| Engine Boost    | 400  | +0.8 u/f top speed per purchase                          | 3   |
+| Quick Reload    | 600  | Fire rate 900 → 600 → 400 ms                             | 2   |
+| Bullet Velocity | 350  | +3 u/f bullet speed per purchase                         | 3   |
+| Extra Life      | 1000 | +1 life at purchase time (cap 5)                         | 2   |
+
+The shop cursor is drawn as a `>` indicator; purchased upgrades show their current rank. A brief confirmation message ("UPGRADED!" or "MAXED OUT" / "NOT ENOUGH SCORE") fades after 1.5 s. The available score is shown at the top of the shop panel.
+
+`SHOP_UPGRADES` in `constants.js` defines all upgrade metadata (`id`, `label`, `desc`, `cost`, `cap`).
+
+---
+
+## Turrets
+
+6 turrets are placed on the map at game start alongside obstacles (permanent, not reset between waves). A `Turret` is a stationary gun emplacement — it rotates to track the player and fires enemy-coloured bullets in any direction.
+
+| Property       | Value                                      |
+| -------------- | ------------------------------------------ |
+| Size / radius  | 20 units                                   |
+| HP             | 3 hits                                     |
+| Rotation speed | 0.025 rad/f                                |
+| Fire rate      | 1600 ms                                    |
+| Fire arc       | ±0.3 rad (~17°) — fires when roughly aimed |
+| Bullet speed   | Same as enemy bullets                      |
+| Score value    | 250 points                                 |
+| Colour         | Red `#FF4444`                              |
+
+### Visual
+
+Octagonal base + inner ring + rotating barrel. HP pips (dots) shown above the base. Flashes white briefly when hit.
+
+### Collision
+
+- Player bullets damage the turret (3 hits to destroy); sparks on non-lethal hits
+- Player and enemies are pushed apart from turrets (solid obstacle)
+- Turret bullets damage the player via the existing enemy-bullet collision path
+
+### Radar
+
+Diamond outline in red at the turret's position.
+
+---
+
+## Enemy Variants
+
+In addition to the standard `Enemy`, two specialised sub-classes extend `Enemy` and are spawned according to wave number via `pickEnemyType(waveNum, rand)` in `utils.js`.
+
+| Variant   | Waves available | Mix                 | Size | Speed | HP  | Score |
+| --------- | --------------- | ------------------- | ---- | ----- | --- | ----- |
+| Normal    | 1+              | 100 % → 75 % → 50 % | 16   | 2.2   | 1   | 100   |
+| **Scout** | 3+              | 25 %                | 10   | 3.5   | 1   | 50    |
+| **Heavy** | 5+              | 25 %                | 22   | 1.5   | 3   | 300   |
+
+### Scout (`class Scout extends Enemy`)
+
+- **Smaller** hitbox (size 10), **faster** patrol and engage speed (3.5 u/f).
+- **Wider FOV** cone (~72° half-angle) but **shorter sight range** (240 units).
+- Circles the player at high speed when engaged instead of advancing.
+- Single hit to destroy — identical to standard enemy.
+- Drawn at 80 % stroke weight in a lighter red (`CLR_SCOUT = '#FF6666'`).
+
+### Heavy Tank (`class HeavyTank extends Enemy`)
+
+- **Larger** hitbox (size 22), **slower** movement (1.5 u/f) and rotation.
+- Takes **3 hits** to destroy; flashes white on each hit; shows HP pips above body.
+- Fires a **3-bullet spread** (±`HEAVY_SPREAD_ANGLE` ≈ ±15°) at 3 000 ms intervals.
+- Drawn at 130 % stroke weight in a darker red (`CLR_HEAVY = '#CC2222'`).
+
+### Spawn logic
+
+`pickEnemyType(waveNum, rand)` is a pure function (tested in `utils.test.js`) that maps a `[0, 1)` random value to a type string:
+
+```
+wave < 3  → 'normal'
+wave 3–4  → rand < 0.25 → 'scout'; else 'normal'
+wave 5+   → rand < 0.25 → 'scout'; rand < 0.50 → 'heavy'; else 'normal'
+```
+
+---
+
+## Boss Waves
+
+A `Boss` tank spawns on every `BOSS_WAVE_INTERVAL` (5th) wave alongside half the normal enemy count. The boss lives in the `enemies[]` array so all existing bullet, mine, and obstacle collision code works without modification.
+
+| Property       | Value                                               |
+| -------------- | --------------------------------------------------- |
+| Size           | 36 units (2× regular enemy)                         |
+| HP             | 5 hits                                              |
+| Speed          | 1.6 u/f (phase 1), ×1.35 in phase 2                 |
+| Rotation speed | 0.035 rad/f (phase 1), ×1.4 in phase 2              |
+| Fire rate      | 700 ms (phase 1), 500 ms (phase 2)                  |
+| Score value    | 1000 points                                         |
+| Colour         | Orange `#FF8800` (phase 1), red `#FF4444` (phase 2) |
+
+### Phases
+
+**Phase 1** (HP > `floor(BOSS_HP/2)`): chases and fires single fast bullets.
+
+**Phase 2** (HP ≤ `floor(BOSS_HP/2)`): faster movement, faster rotation, fires a 3-bullet spread (±0.18 rad) each shot.
+
+Phase is computed by the pure function `bossPhase(hp, maxHp)` in `src/utils.js`.
+
+### Visual
+
+- Pulsing double-ring glow (orange, alpha driven by sine wave)
+- HP pips drawn above the tank (filled orange = remaining, dark = lost)
+- Body uses `drawBody()` from the `Tank` base class
+
+### Alert
+
+`Boss.isAlerted()` always returns `true` — the boss is always hunting. This means it shows as a blinking orange dot on the radar and triggers the ALERT HUD message.
+
+### Wave-clear screen
+
+If the next wave is a boss wave, a "⚠ BOSS INCOMING ⚠" warning flashes during the wave-clear countdown instead of the normal "PREPARING WAVE…" message.
+
+---
+
 ## Game State Machine
 
 ```
@@ -350,9 +563,83 @@ Note: `STATE_DEAD` is defined but the current implementation goes directly to `S
 
 ---
 
+## Control Modes
+
+Two schemes are selectable from the title screen. The choice is stored in the module-level `controlMode` variable and persists until the game is closed.
+
+### Selecting a mode — two-screen UX
+
+#### Title screen (`STATE_TITLE`)
+
+The title screen shows a two-item menu:
+
+1. **START GAME** — begins the game immediately with the current control mode.
+2. **CONTROL MODE — Fixed Turret** (or Rotating Turret) — shows the currently selected mode; navigates to the control mode selection screen.
+
+- **Up / Down arrow** (or W/S) cycles the cursor between the two items.
+- **Space** activates the highlighted item (starts game, or opens the control screen).
+- **Mouse click** on an item row activates it directly.
+- **Gamepad fire** (A/Cross, RT, RB) activates the highlighted item.
+
+The active item is drawn in full green (`CLR_PRIMARY`) with a `>` cursor; the inactive item uses a readable dim green (`#55AA55`).
+
+#### Control mode screen (`STATE_CONTROLS`)
+
+Reached via the CONTROL MODE item on the title screen. Shows two options:
+
+1. **FIXED TURRET** — hull and turret rotate as one unit.
+2. **ROTATING TURRET** — hull and turret move independently.
+
+Per-mode key binding hints are displayed beneath each option in readable dim green.
+
+- **Up / Down arrow** (or W/S) cycles between the two options; the selection updates `controlMode` immediately.
+- **Space** confirms and returns to the title screen.
+- **Mouse click** on an option row selects it and returns to the title screen.
+- **Gamepad fire** confirms and returns to the title screen; D-pad Up/Down cycles the option.
+
+The selected option is drawn in full green with a `>` cursor.
+
+Module-level variables: `_titleCursor` (0 = START GAME, 1 = CONTROL MODE) and `_controlCursor` (0 = FIXED, 1 = ROTATING).
+
+### Mode 1 — Fixed Turret (default)
+
+The hull and turret/barrel rotate as a single unit — the classic Battlezone control style.
+
+### Mode 2 — Rotating Turret
+
+The hull and turret move independently. `turretAngle` on the Player tracks the turret's offset from the hull angle. The actual firing direction (`Player.firingAngle = this.angle + this.turretAngle`) and muzzle-flash position are both derived from the combined angle.
+
+The turret can rotate a full 360° and is clamped to `[-PI, PI]` each frame via `normaliseAngle()`.
+
+#### Keyboard (Rotating Turret mode)
+
+| Key               | Action                     |
+| ----------------- | -------------------------- |
+| W / Up            | Move forward               |
+| S / Down          | Move backward              |
+| A / Left          | Rotate hull left           |
+| D / Right         | Rotate hull right          |
+| Shift + A / Left  | Rotate turret left         |
+| Shift + D / Right | Rotate turret right        |
+| Shift + W / Up    | Reset turret to face front |
+| Space             | Fire                       |
+
+When Shift is held, hull rotation (A/D) and forward movement (W) are suppressed so only the turret moves. Reverse (S) still works with Shift held.
+
+#### Gamepad (Rotating Turret mode)
+
+| Input                            | Action                     |
+| -------------------------------- | -------------------------- |
+| Left stick (axes 0/1)            | Move / rotate hull         |
+| D-pad (buttons 12–15)            | Move / rotate hull         |
+| Right stick X (axis 2)           | Rotate turret left / right |
+| Right stick Y-up (axis 3 < −0.2) | Reset turret to front      |
+
+---
+
 ## Input
 
-### Keyboard
+### Keyboard (Fixed Turret mode)
 
 | Key             | Action                 |
 | --------------- | ---------------------- |
@@ -364,7 +651,7 @@ Note: `STATE_DEAD` is defined but the current implementation goes directly to `S
 
 Arrow keys and Space have default browser scroll behaviour suppressed via `return false` in `keyPressed`.
 
-### Gamepad (Web Gamepad API)
+### Gamepad (Fixed Turret mode — Web Gamepad API)
 
 Gamepad state is **polled each frame** via `navigator.getGamepads()` (the API does not fire events). The first connected gamepad is used. Gamepad inputs are ORed into the same `keys` object as the keyboard, so both work simultaneously.
 

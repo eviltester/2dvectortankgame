@@ -34,6 +34,7 @@ export const SW_RADAR = 1;
 export const PLAYER_SPEED = 3.5;
 export const PLAYER_REVERSE_SPEED = 1.8;
 export const PLAYER_ROT_SPEED = 0.045; // radians/frame
+export const PLAYER_TURRET_ROT_SPEED = 0.055; // radians/frame — independent turret rotation
 export const PLAYER_SIZE = 18; // half-length of body
 export const PLAYER_LIVES = 3;
 export const PLAYER_FIRE_RATE_MS = 900; // milliseconds between shots
@@ -70,6 +71,7 @@ export const OBSTACLE_MAX_SIZE = 45;
 export const OBSTACLE_TYPES = ['pyramid', 'pillar', 'rock'];
 export const OBSTACLE_SPAWN_MARGIN = 80;
 export const OBSTACLE_MIN_PLAYER_DIST = 200;
+export const OBSTACLE_HP = 3; // player bullet hits needed to destroy
 
 // ── Radar ─────────────────────────────────────────────────────────────────────
 export const RADAR_X = VIEWPORT_W - 115;
@@ -96,10 +98,77 @@ export const STATE_PLAYING = 'playing';
 export const STATE_WAVECLEAR = 'waveclear';
 export const STATE_DEAD = 'dead';
 export const STATE_GAMEOVER = 'gameover';
+export const STATE_CONTROLS = 'controls'; // control mode selection screen
 
 // ── Enemy AI states ───────────────────────────────────────────────────────────
 export const AI_PATROL = 'patrol'; // waypoint patrol within section
 export const AI_ENGAGE = 'engage'; // hunting/engaging the player
+
+// ── Boss ──────────────────────────────────────────────────────────────────────
+export const BOSS_SIZE = 36; // half-length — double a regular enemy
+export const BOSS_SPEED = 1.6; // slower but menacing
+export const BOSS_ROT_SPEED = 0.035;
+export const BOSS_HP = 5; // hits to kill
+export const BOSS_FIRE_RATE_MS = 700; // fast single shots in phase 1
+export const BOSS_FIRE_RATE_P2_MS = 500; // even faster in phase 2
+export const BOSS_SCORE_VALUE = 1000;
+export const BOSS_WAVE_INTERVAL = 5; // spawn on wave 5, 10, 15 …
+export const CLR_BOSS = '#FF8800'; // orange — distinct from regular red enemies
+
+// ── Upgrade Shop ──────────────────────────────────────────────────────────────
+export const SHOP_UPGRADES = [
+  { id: 'armour', label: 'HULL ARMOUR', desc: '+1 max HP per life (cap 3)', cost: 500, cap: 2 },
+  { id: 'engine', label: 'ENGINE BOOST', desc: '+0.8 u/f top speed', cost: 400, cap: 3 },
+  { id: 'reload', label: 'QUICK RELOAD', desc: 'Fire rate 900→600→400 ms', cost: 600, cap: 2 },
+  { id: 'velocity', label: 'BULLET VELOCITY', desc: '+3 u/f bullet speed', cost: 350, cap: 3 },
+  { id: 'extralife', label: 'EXTRA LIFE', desc: '+1 life (cap 5)', cost: 1000, cap: 2 },
+];
+
+// ── Turret ────────────────────────────────────────────────────────────────────
+export const TURRET_SIZE = 20; // radius of the base
+export const TURRET_ROT_SPEED = 0.025; // radians/frame — slow steady sweep
+export const TURRET_FIRE_RATE_MS = 2400; // slower than enemy but 360° threat
+export const TURRET_HP = 3; // hits to destroy
+export const TURRET_SCORE_VALUE = 250;
+export const TURRET_COUNT = 6; // placed per game alongside obstacles
+export const CLR_TURRET = '#FF4444'; // same red family as enemies
+
+// ── Power-ups ─────────────────────────────────────────────────────────────────
+export const PU_SHIELD = 'shield'; // absorbs one bullet hit
+export const PU_RAPID = 'rapid'; // fire rate ×3 for 10 s
+export const PU_SPEED = 'speed'; // speed ×1.5 for 8 s
+export const PU_RICOCHET = 'ricochet'; // bullets bounce once for 15 s
+export const PU_NUKE = 'nuke'; // instantly kills all on-screen enemies
+export const PU_DURATION_RAPID = 10000; // ms
+export const PU_DURATION_SPEED = 8000; // ms
+export const PU_DURATION_RICOCHET = 15000; // ms
+export const PU_SIZE = 12; // radius for pickup and drawing
+export const PU_COUNT = 3; // spawned per wave
+export const CLR_PU_SHIELD = '#00FFFF'; // cyan
+export const CLR_PU_RAPID = '#FF8800'; // orange
+export const CLR_PU_SPEED = '#FFFF00'; // yellow
+export const CLR_PU_RICOCHET = '#FF44FF'; // magenta
+export const CLR_PU_NUKE = '#FF4444'; // red
+
+// ── Scout ─────────────────────────────────────────────────────────────────────
+export const SCOUT_SIZE = 10; // half-length — smaller and nimbler than standard
+export const SCOUT_SPEED = 3.5; // matches player top speed
+export const SCOUT_ROT_SPEED = 0.065; // snappy turning
+export const SCOUT_FIRE_RATE_MS = 1800; // faster than standard enemy
+export const SCOUT_SCORE_VALUE = 50; // low value — hard to hit
+export const SCOUT_FOV_ANGLE = Math.PI / 2.5; // wide cone ≈ 72° half-angle
+export const SCOUT_FOV_RANGE = 240; // shorter sight distance
+export const CLR_SCOUT = '#FF6666'; // lighter red
+
+// ── Heavy Tank ────────────────────────────────────────────────────────────────
+export const HEAVY_SIZE = 22; // half-length — larger hitbox
+export const HEAVY_SPEED = 1.5; // slow but menacing
+export const HEAVY_ROT_SPEED = 0.03; // sluggish rotation
+export const HEAVY_FIRE_RATE_MS = 3000; // slow but fires spread
+export const HEAVY_HP = 3; // takes 3 hits to kill
+export const HEAVY_SCORE_VALUE = 300; // high value kill
+export const HEAVY_SPREAD_ANGLE = 0.26; // ±~15° spread offset (radians)
+export const CLR_HEAVY = '#CC2222'; // darker red
 
 // ── Mines ─────────────────────────────────────────────────────────────────────
 export const MINE_COUNT = 10;

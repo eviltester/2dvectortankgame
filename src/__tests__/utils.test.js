@@ -5,6 +5,16 @@ import {
   isTankNearMine,
   isTankContactMine,
   isTankInBlast,
+  muzzlePosition,
+  shakeDecay,
+  insertHighScore,
+  isHighScore,
+  bossPhase,
+  isPowerupActive,
+  powerupSecsLeft,
+  pickEnemyType,
+  obstacleOpacity,
+  normaliseAngle,
 } from '../utils.js';
 
 // ─── circlesOverlap ──────────────────────────────────────────────────────────
@@ -158,5 +168,301 @@ describe('isTankInBlast — blast radius damage', () => {
 
   it('returns false for tank far from explosion', () => {
     expect(isTankInBlast(200, 200, 0, 0, MINE_BLAST_R)).toBe(false);
+  });
+});
+
+// ─── muzzlePosition ──────────────────────────────────────────────────────────
+
+describe('muzzlePosition', () => {
+  it('places flash directly ahead of tank when facing right (angle=0)', () => {
+    const pos = muzzlePosition(0, 0, 0, 18);
+    expect(pos.x).toBeCloseTo(18 * 1.7);
+    expect(pos.y).toBeCloseTo(0);
+  });
+
+  it('places flash directly above tank when facing up (angle=-π/2)', () => {
+    const pos = muzzlePosition(0, 0, -Math.PI / 2, 18);
+    expect(pos.x).toBeCloseTo(0);
+    expect(pos.y).toBeCloseTo(-18 * 1.7);
+  });
+
+  it('offsets from a non-origin tank position correctly', () => {
+    const pos = muzzlePosition(100, 200, 0, 16);
+    expect(pos.x).toBeCloseTo(100 + 16 * 1.7);
+    expect(pos.y).toBeCloseTo(200);
+  });
+
+  it('scales with tank size — larger tank has farther barrel tip', () => {
+    const small = muzzlePosition(0, 0, 0, 10);
+    const large = muzzlePosition(0, 0, 0, 20);
+    expect(large.x).toBeGreaterThan(small.x);
+  });
+});
+
+// ─── shakeDecay ──────────────────────────────────────────────────────────────
+
+describe('shakeDecay', () => {
+  it('reduces shake amount by decay factor', () => {
+    expect(shakeDecay(10, 0.85)).toBeCloseTo(8.5);
+  });
+
+  it('reaches near-zero after enough frames', () => {
+    let amt = 10;
+    for (let i = 0; i < 50; i++) amt = shakeDecay(amt, 0.85);
+    expect(amt).toBeLessThan(0.01);
+  });
+
+  it('zero shake stays zero', () => {
+    expect(shakeDecay(0, 0.85)).toBe(0);
+  });
+
+  it('preserves full amount with decay factor of 1', () => {
+    expect(shakeDecay(8, 1)).toBe(8);
+  });
+});
+
+// ─── insertHighScore ─────────────────────────────────────────────────────────
+
+describe('insertHighScore', () => {
+  it('inserts a new entry into an empty table', () => {
+    const result = insertHighScore([], { score: 500, wave: 3 });
+    expect(result).toHaveLength(1);
+    expect(result[0].score).toBe(500);
+  });
+
+  it('keeps entries sorted descending by score', () => {
+    const scores = [
+      { score: 800, wave: 5 },
+      { score: 300, wave: 2 },
+    ];
+    const result = insertHighScore(scores, { score: 600, wave: 4 });
+    expect(result.map((e) => e.score)).toEqual([800, 600, 300]);
+  });
+
+  it('caps the table at maxEntries (default 10)', () => {
+    const scores = Array.from({ length: 10 }, (_, i) => ({ score: 1000 - i * 10, wave: 1 }));
+    const result = insertHighScore(scores, { score: 50, wave: 1 });
+    expect(result).toHaveLength(10);
+    expect(result[9].score).toBe(910); // 50 was squeezed out
+  });
+
+  it('bumps a low score off when a higher one is inserted', () => {
+    const scores = Array.from({ length: 10 }, (_, i) => ({ score: 1000 - i * 10, wave: 1 }));
+    const result = insertHighScore(scores, { score: 9999, wave: 20 });
+    expect(result[0].score).toBe(9999);
+    expect(result).toHaveLength(10);
+  });
+
+  it('does not mutate the original array', () => {
+    const scores = [{ score: 500, wave: 3 }];
+    insertHighScore(scores, { score: 999, wave: 5 });
+    expect(scores).toHaveLength(1);
+  });
+});
+
+// ─── isHighScore ─────────────────────────────────────────────────────────────
+
+describe('isHighScore', () => {
+  it('returns true when the table has fewer than maxEntries', () => {
+    expect(isHighScore([{ score: 500, wave: 2 }], 1, 10)).toBe(true);
+  });
+
+  it('returns true when score beats the last entry in a full table', () => {
+    const scores = Array.from({ length: 10 }, (_, i) => ({ score: 1000 - i * 10, wave: 1 }));
+    expect(isHighScore(scores, 950)).toBe(true);
+  });
+
+  it('returns false when score does not beat the last entry', () => {
+    const scores = Array.from({ length: 10 }, (_, i) => ({ score: 1000 - i * 10, wave: 1 }));
+    expect(isHighScore(scores, 50)).toBe(false);
+  });
+
+  it('returns true for an empty table', () => {
+    expect(isHighScore([], 0)).toBe(true);
+  });
+});
+
+// ─── bossPhase ───────────────────────────────────────────────────────────────
+
+const BOSS_HP = 5; // mirrors constants.js
+
+describe('bossPhase', () => {
+  it('returns phase 1 at full HP', () => {
+    expect(bossPhase(BOSS_HP, BOSS_HP)).toBe(1);
+  });
+
+  it('returns phase 1 above the halfway threshold', () => {
+    expect(bossPhase(3, BOSS_HP)).toBe(1); // floor(5/2)=2, 3>2 → phase 1
+  });
+
+  it('returns phase 2 at exactly the halfway threshold', () => {
+    expect(bossPhase(2, BOSS_HP)).toBe(2); // floor(5/2)=2, 2<=2 → phase 2
+  });
+
+  it('returns phase 2 at 1 HP', () => {
+    expect(bossPhase(1, BOSS_HP)).toBe(2);
+  });
+
+  it('works correctly with even maxHp', () => {
+    // floor(6/2)=3; hp<=3 → phase 2, hp>3 → phase 1
+    expect(bossPhase(4, 6)).toBe(1);
+    expect(bossPhase(3, 6)).toBe(2);
+    expect(bossPhase(1, 6)).toBe(2);
+  });
+});
+
+// ─── isPowerupActive ──────────────────────────────────────────────────────────
+
+describe('isPowerupActive', () => {
+  it('returns true when not yet expired', () => {
+    expect(isPowerupActive(1000, 500)).toBe(true);
+  });
+
+  it('returns false when expired', () => {
+    expect(isPowerupActive(500, 1000)).toBe(false);
+  });
+
+  it('returns false when exactly at expiry', () => {
+    expect(isPowerupActive(1000, 1000)).toBe(false);
+  });
+
+  it('returns false for expiresAt=0 (inactive)', () => {
+    expect(isPowerupActive(0, 500)).toBe(false);
+  });
+});
+
+// ─── powerupSecsLeft ─────────────────────────────────────────────────────────
+
+describe('powerupSecsLeft', () => {
+  it('returns full seconds remaining when active', () => {
+    expect(powerupSecsLeft(10000, 7000)).toBe(3);
+  });
+
+  it('rounds up partial seconds', () => {
+    expect(powerupSecsLeft(10500, 10000)).toBe(1); // 500ms → ceil → 1
+  });
+
+  it('returns 0 when expired', () => {
+    expect(powerupSecsLeft(5000, 6000)).toBe(0);
+  });
+
+  it('returns 0 when exactly at expiry', () => {
+    expect(powerupSecsLeft(5000, 5000)).toBe(0);
+  });
+});
+
+// ─── pickEnemyType ───────────────────────────────────────────────────────────
+
+describe('pickEnemyType', () => {
+  it('always returns normal on wave 1', () => {
+    expect(pickEnemyType(1, 0.0)).toBe('normal');
+    expect(pickEnemyType(1, 0.99)).toBe('normal');
+  });
+
+  it('always returns normal on wave 2', () => {
+    expect(pickEnemyType(2, 0.1)).toBe('normal');
+    expect(pickEnemyType(2, 0.9)).toBe('normal');
+  });
+
+  it('returns scout on wave 3 when rand is below scout threshold', () => {
+    expect(pickEnemyType(3, 0.0)).toBe('scout');
+    expect(pickEnemyType(3, 0.24)).toBe('scout');
+  });
+
+  it('returns normal on wave 3 when rand is at or above scout threshold', () => {
+    // No heavy on wave 3-4; anything >= 0.25 is normal
+    expect(pickEnemyType(3, 0.25)).toBe('normal');
+    expect(pickEnemyType(3, 0.99)).toBe('normal');
+  });
+
+  it('returns scout on wave 5 when rand is below scout threshold', () => {
+    expect(pickEnemyType(5, 0.1)).toBe('scout');
+  });
+
+  it('returns heavy on wave 5 when rand is in heavy range (0.25–0.50)', () => {
+    expect(pickEnemyType(5, 0.25)).toBe('heavy');
+    expect(pickEnemyType(5, 0.49)).toBe('heavy');
+  });
+
+  it('returns normal on wave 5 when rand is above combined thresholds', () => {
+    expect(pickEnemyType(5, 0.5)).toBe('normal');
+    expect(pickEnemyType(5, 0.99)).toBe('normal');
+  });
+
+  it('heavy type requires wave >= 5 — not available on wave 4', () => {
+    // rand=0.3 would be heavy on wave 5 but normal on wave 4
+    expect(pickEnemyType(4, 0.3)).toBe('normal');
+    expect(pickEnemyType(5, 0.3)).toBe('heavy');
+  });
+
+  it('higher waves still follow the same distribution', () => {
+    expect(pickEnemyType(10, 0.1)).toBe('scout');
+    expect(pickEnemyType(10, 0.35)).toBe('heavy');
+    expect(pickEnemyType(10, 0.8)).toBe('normal');
+  });
+});
+
+// ─── obstacleOpacity ─────────────────────────────────────────────────────────
+
+const OBSTACLE_HP = 3;
+
+describe('obstacleOpacity', () => {
+  it('returns 1.0 at full HP', () => {
+    expect(obstacleOpacity(OBSTACLE_HP, OBSTACLE_HP)).toBeCloseTo(1.0);
+  });
+
+  it('returns a lower value at 2/3 HP', () => {
+    const op = obstacleOpacity(2, OBSTACLE_HP);
+    expect(op).toBeGreaterThan(0.35);
+    expect(op).toBeLessThan(1.0);
+    expect(op).toBeCloseTo(0.35 + 0.65 * (2 / 3));
+  });
+
+  it('returns the minimum at 1 HP', () => {
+    expect(obstacleOpacity(1, OBSTACLE_HP)).toBeCloseTo(0.35 + 0.65 * (1 / 3));
+  });
+
+  it('returns 0.35 base at zero HP (degenerate — obstacle should be dead)', () => {
+    expect(obstacleOpacity(0, OBSTACLE_HP)).toBeCloseTo(0.35);
+  });
+
+  it('value increases linearly with HP', () => {
+    const at1 = obstacleOpacity(1, OBSTACLE_HP);
+    const at2 = obstacleOpacity(2, OBSTACLE_HP);
+    const at3 = obstacleOpacity(3, OBSTACLE_HP);
+    expect(at2 - at1).toBeCloseTo(at3 - at2);
+  });
+
+  it('works correctly with a maxHp of 1', () => {
+    expect(obstacleOpacity(1, 1)).toBeCloseTo(1.0);
+  });
+});
+
+// ─── normaliseAngle ──────────────────────────────────────────────────────────
+
+describe('normaliseAngle', () => {
+  it('returns 0 unchanged', () => {
+    expect(normaliseAngle(0)).toBeCloseTo(0);
+  });
+
+  it('returns PI unchanged', () => {
+    expect(normaliseAngle(Math.PI)).toBeCloseTo(Math.PI);
+  });
+
+  it('wraps 3*PI down to PI', () => {
+    expect(normaliseAngle(Math.PI * 3)).toBeCloseTo(Math.PI);
+  });
+
+  it('wraps -3*PI up to -PI', () => {
+    expect(normaliseAngle(-Math.PI * 3)).toBeCloseTo(-Math.PI);
+  });
+
+  it('wraps 2*PI to 0', () => {
+    expect(normaliseAngle(Math.PI * 2)).toBeCloseTo(0);
+  });
+
+  it('wraps a small positive overshoot back into range', () => {
+    const result = normaliseAngle(Math.PI + 0.1);
+    expect(result).toBeCloseTo(-(Math.PI - 0.1));
   });
 });

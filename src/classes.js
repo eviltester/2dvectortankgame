@@ -1,3 +1,4 @@
+import { muzzlePosition, obstacleOpacity, normaliseAngle } from './utils.js';
 import {
   WORLD_W,
   WORLD_H,
@@ -26,6 +27,7 @@ import {
   PLAYER_SPEED,
   PLAYER_REVERSE_SPEED,
   PLAYER_ROT_SPEED,
+  PLAYER_TURRET_ROT_SPEED,
   PLAYER_INVINCIBLE,
   ENEMY_SIZE,
   ENEMY_SPEED,
@@ -55,6 +57,48 @@ import {
   MINE_SIZE,
   MINE_BLAST_R,
   CLR_MINE,
+  BOSS_SIZE,
+  BOSS_SPEED,
+  BOSS_ROT_SPEED,
+  BOSS_HP,
+  BOSS_FIRE_RATE_MS,
+  BOSS_FIRE_RATE_P2_MS,
+  BOSS_SCORE_VALUE,
+  CLR_BOSS,
+  TURRET_SIZE,
+  TURRET_ROT_SPEED,
+  TURRET_FIRE_RATE_MS,
+  TURRET_HP,
+  TURRET_SCORE_VALUE,
+  CLR_TURRET,
+  PU_SHIELD,
+  PU_RAPID,
+  PU_SPEED,
+  PU_RICOCHET,
+  PU_NUKE,
+  PU_SIZE,
+  CLR_PU_SHIELD,
+  CLR_PU_RAPID,
+  CLR_PU_SPEED,
+  CLR_PU_RICOCHET,
+  CLR_PU_NUKE,
+  SCOUT_SIZE,
+  SCOUT_SPEED,
+  SCOUT_ROT_SPEED,
+  SCOUT_FIRE_RATE_MS,
+  SCOUT_SCORE_VALUE,
+  SCOUT_FOV_ANGLE,
+  SCOUT_FOV_RANGE,
+  CLR_SCOUT,
+  HEAVY_SIZE,
+  HEAVY_SPEED,
+  HEAVY_ROT_SPEED,
+  HEAVY_FIRE_RATE_MS,
+  HEAVY_HP,
+  HEAVY_SCORE_VALUE,
+  HEAVY_SPREAD_ANGLE,
+  CLR_HEAVY,
+  OBSTACLE_HP,
 } from './constants.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -64,6 +108,8 @@ class Camera {
   constructor() {
     this.x = WORLD_W / 2;
     this.y = WORLD_H / 2;
+    this._shakeAmt = 0;
+    this._shakeDur = 0;
   }
 
   follow(tx, ty) {
@@ -71,9 +117,25 @@ class Camera {
     this.y = ty;
   }
 
+  // Trigger screen shake. Only upgrades if new shake is stronger than current.
+  shake(amount, frames) {
+    if (amount > this._shakeAmt) {
+      this._shakeAmt = amount;
+      this._shakeDur = frames;
+    }
+  }
+
   begin() {
     push();
-    translate(VIEWPORT_W / 2 - this.x, VIEWPORT_H / 2 - this.y);
+    let ox = 0;
+    let oy = 0;
+    if (this._shakeDur > 0) {
+      ox = (Math.random() * 2 - 1) * this._shakeAmt;
+      oy = (Math.random() * 2 - 1) * this._shakeAmt;
+      this._shakeDur--;
+      this._shakeAmt *= 0.85; // decay each frame
+    }
+    translate(VIEWPORT_W / 2 - this.x + ox, VIEWPORT_H / 2 - this.y + oy);
   }
 
   end() {
@@ -113,10 +175,10 @@ class Tank {
     return this.size * 1.1;
   }
 
-  drawBody(col, sw) {
+  // turretAngle: offset from body angle for the turret+barrel (default 0 = locked to hull).
+  drawBody(col, sw, turretAngle = 0) {
     push();
     translate(this.x, this.y);
-    rotate(this.angle);
     stroke(col);
     strokeWeight(sw);
     noFill();
@@ -124,22 +186,24 @@ class Tank {
     const hw = this.size;
     const hh = this.size * 0.45;
 
-    // Main body rectangle
+    // Hull — rotates with body angle only
+    push();
+    rotate(this.angle);
     rect(-hw, -hh, hw * 2, hh * 2);
-
-    // Barrel line
-    line(0, 0, hw * 1.6, 0);
-
-    // Tread detail – short ticks along each long side
     for (let t = -0.5; t <= 0.5; t += 0.5) {
       const tx = t * hw;
       line(tx, -hh, tx, -hh - 5);
       line(tx, hh, tx, hh + 5);
     }
+    pop();
 
-    // Turret circle (small)
+    // Turret + barrel — rotates at body angle + turret offset
+    push();
+    rotate(this.angle + turretAngle);
+    line(0, 0, hw * 1.6, 0);
     noFill();
     circle(0, 0, hh * 1.4);
+    pop();
 
     pop();
   }
@@ -165,16 +229,50 @@ class Player extends Tank {
     this.score = 0;
     this.invincible = 0;
     this.fireRateMs = PLAYER_FIRE_RATE_MS;
+    this.turretAngle = 0; // offset from body angle; 0 = locked to hull
+  }
+
+  // The actual direction bullets travel (and where the barrel points).
+  get firingAngle() {
+    return this.angle + this.turretAngle;
+  }
+
+  // Override Tank.tryFire to use firingAngle so bullets leave the turret barrel.
+  tryFire(bulletArray, speed, col) {
+    if (millis() - this.lastFireTime < this.fireRateMs) return false;
+    const a = this.firingAngle;
+    const bx = this.x + Math.cos(a) * this.size * 1.7;
+    const by = this.y + Math.sin(a) * this.size * 1.7;
+    bulletArray.push(new Bullet(bx, by, a, speed, col));
+    this.lastFireTime = millis();
+    return true;
   }
 
   // Returns true if a shot was fired this frame (used to alert nearby enemies).
-  handleInput(keys, bullets) {
+  handleInput(
+    keys,
+    bullets,
+    speedBoost = false,
+    ricochet = false,
+    speedBonus = 0,
+    bulletSpeed = BULLET_SPEED,
+  ) {
+    // Turret rotation — only active in ROTATING TURRET mode (keys set by game.js).
+    if (keys.turretLeft) this.turretAngle -= PLAYER_TURRET_ROT_SPEED;
+    if (keys.turretRight) this.turretAngle += PLAYER_TURRET_ROT_SPEED;
+    if (keys.turretReset) this.turretAngle = 0;
+    this.turretAngle = normaliseAngle(this.turretAngle);
+
     if (keys.left) this.angle -= PLAYER_ROT_SPEED;
     if (keys.right) this.angle += PLAYER_ROT_SPEED;
 
+    const fwdSpeed = PLAYER_SPEED + speedBonus + (speedBoost ? PLAYER_SPEED * 0.5 : 0);
+    const revSpeed =
+      PLAYER_REVERSE_SPEED + speedBonus * 0.5 + (speedBoost ? PLAYER_REVERSE_SPEED * 0.5 : 0);
+
     let speed = 0;
-    if (keys.up) speed = PLAYER_SPEED;
-    if (keys.down) speed = -PLAYER_REVERSE_SPEED;
+    if (keys.up) speed = fwdSpeed;
+    if (keys.down) speed = -revSpeed;
 
     if (speed !== 0) {
       this.x += Math.cos(this.angle) * speed;
@@ -184,13 +282,19 @@ class Player extends Tank {
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
     this.y = Math.max(0, Math.min(WORLD_H, this.y));
 
-    if (keys.fire) return this.tryFire(bullets, BULLET_SPEED, CLR_BULLET_PLR);
+    if (keys.fire) {
+      const fired = this.tryFire(bullets, bulletSpeed, CLR_BULLET_PLR);
+      if (fired && ricochet) {
+        bullets[bullets.length - 1].canBounce = true;
+      }
+      return fired;
+    }
     return false;
   }
 
   draw() {
     if (this.invincible > 0 && frameCount % 6 < 3) return;
-    this.drawBody(CLR_PRIMARY, SW_TANK);
+    this.drawBody(CLR_PRIMARY, SW_TANK, this.turretAngle);
   }
 
   update() {
@@ -201,6 +305,7 @@ class Player extends Tank {
     this.x = WORLD_W / 2;
     this.y = WORLD_H / 2;
     this.angle = 0;
+    this.turretAngle = 0; // snap turret back to front on respawn
     this.invincible = PLAYER_INVINCIBLE;
     this.alive = true;
   }
@@ -239,6 +344,12 @@ class Enemy extends Tank {
     // Initial patrol waypoint inside own section
     this.waypointX = this._randomInSection('x');
     this.waypointY = this._randomInSection('y');
+  }
+
+  // Called when this enemy is hit by a player bullet. Returns true if destroyed.
+  hit() {
+    this.alive = false;
+    return true;
   }
 
   // Called by game.js when the player fires in this enemy's section.
@@ -382,6 +493,340 @@ class Enemy extends Tank {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// SCOUT  – small fast single-hit enemy; wider FOV but shorter sight range.
+// Circles the player aggressively at close range.
+// ═══════════════════════════════════════════════════════════════════════════
+class Scout extends Enemy {
+  constructor(x, y, secCol, secRow) {
+    super(x, y, secCol, secRow);
+    this.size = SCOUT_SIZE;
+    this.fireRateMs = SCOUT_FIRE_RATE_MS;
+    this.value = SCOUT_SCORE_VALUE;
+    this.fovAngle = SCOUT_FOV_ANGLE;
+    this.fovRange = SCOUT_FOV_RANGE;
+  }
+
+  _doPatrol() {
+    const wdx = this.waypointX - this.x;
+    const wdy = this.waypointY - this.y;
+    const wdist = Math.sqrt(wdx * wdx + wdy * wdy);
+    if (wdist < 30) {
+      this.waypointX = this._randomInSection('x');
+      this.waypointY = this._randomInSection('y');
+    } else {
+      this._rotateToward(Math.atan2(wdy, wdx), SCOUT_ROT_SPEED * 1.4);
+      this.x += Math.cos(this.angle) * SCOUT_SPEED * 0.85;
+      this.y += Math.sin(this.angle) * SCOUT_SPEED * 0.85;
+    }
+  }
+
+  _doEngage(dist, angleToPlayer, bullets) {
+    const fireRange = ENEMY_FIRE_RANGE * 0.75;
+    if (dist > fireRange) {
+      this._rotateToward(angleToPlayer, SCOUT_ROT_SPEED * 1.3);
+      this.x += Math.cos(this.angle) * SCOUT_SPEED;
+      this.y += Math.sin(this.angle) * SCOUT_SPEED;
+      return false;
+    }
+    // Circle the player at high speed
+    this._rotateToward(angleToPlayer, SCOUT_ROT_SPEED * 1.1);
+    const perp = angleToPlayer + Math.PI / 2;
+    this.x += Math.cos(perp) * SCOUT_SPEED * 0.9;
+    this.y += Math.sin(perp) * SCOUT_SPEED * 0.9;
+    if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC) {
+      return this.tryFire(bullets, ENEMY_BULLET_SPEED, CLR_BULLET_ENE);
+    }
+    return false;
+  }
+
+  draw() {
+    if (!this.alive) return;
+    if (!this.isAlerted()) {
+      push();
+      translate(this.x, this.y);
+      stroke(255, 68, 68, 22);
+      strokeWeight(0.6);
+      noFill();
+      const len = Math.min(this.fovRange, 200);
+      line(
+        0,
+        0,
+        Math.cos(this.angle - this.fovAngle) * len,
+        Math.sin(this.angle - this.fovAngle) * len,
+      );
+      line(
+        0,
+        0,
+        Math.cos(this.angle + this.fovAngle) * len,
+        Math.sin(this.angle + this.fovAngle) * len,
+      );
+      arc(0, 0, len * 2, len * 2, this.angle - this.fovAngle, this.angle + this.fovAngle);
+      pop();
+    }
+    const col = this.isAlerted() ? CLR_ENEMY_ALERT : CLR_SCOUT;
+    this.drawBody(col, SW_TANK * 0.8);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HEAVY TANK  – slow armoured enemy; takes 3 hits, fires a 3-bullet spread.
+// ═══════════════════════════════════════════════════════════════════════════
+class HeavyTank extends Enemy {
+  constructor(x, y, secCol, secRow) {
+    super(x, y, secCol, secRow);
+    this.size = HEAVY_SIZE;
+    this.hp = HEAVY_HP;
+    this.fireRateMs = HEAVY_FIRE_RATE_MS;
+    this.value = HEAVY_SCORE_VALUE;
+    this._hitFlash = 0;
+  }
+
+  // Override: multi-hit — returns true only when HP reaches zero.
+  hit() {
+    this.hp--;
+    this._hitFlash = 8;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return true;
+    }
+    return false;
+  }
+
+  update(player, bullets) {
+    if (this._hitFlash > 0) this._hitFlash--;
+    return super.update(player, bullets);
+  }
+
+  _doPatrol() {
+    const wdx = this.waypointX - this.x;
+    const wdy = this.waypointY - this.y;
+    const wdist = Math.sqrt(wdx * wdx + wdy * wdy);
+    if (wdist < 50) {
+      this.waypointX = this._randomInSection('x');
+      this.waypointY = this._randomInSection('y');
+    } else {
+      this._rotateToward(Math.atan2(wdy, wdx), HEAVY_ROT_SPEED * 1.4);
+      this.x += Math.cos(this.angle) * HEAVY_SPEED * 0.85;
+      this.y += Math.sin(this.angle) * HEAVY_SPEED * 0.85;
+    }
+  }
+
+  _doEngage(dist, angleToPlayer, bullets) {
+    if (dist > ENEMY_FIRE_RANGE * 1.1) {
+      this._rotateToward(angleToPlayer, HEAVY_ROT_SPEED * 1.3);
+      this.x += Math.cos(this.angle) * HEAVY_SPEED;
+      this.y += Math.sin(this.angle) * HEAVY_SPEED;
+      return false;
+    }
+    // Advance to optimal range, then fire spread
+    this._rotateToward(angleToPlayer, HEAVY_ROT_SPEED * 1.1);
+    if (dist > ENEMY_FIRE_RANGE * 0.8) {
+      this.x += Math.cos(angleToPlayer) * HEAVY_SPEED * 0.9;
+      this.y += Math.sin(angleToPlayer) * HEAVY_SPEED * 0.9;
+    }
+    if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC * 1.2) {
+      return this._tryFireSpread(bullets);
+    }
+    return false;
+  }
+
+  _tryFireSpread(bullets) {
+    if (millis() - this.lastFireTime < this.fireRateMs) return false;
+    const offsets = [-HEAVY_SPREAD_ANGLE, 0, HEAVY_SPREAD_ANGLE];
+    for (const off of offsets) {
+      const bx = this.x + Math.cos(this.angle + off) * this.size * 1.7;
+      const by = this.y + Math.sin(this.angle + off) * this.size * 1.7;
+      bullets.push(new Bullet(bx, by, this.angle + off, ENEMY_BULLET_SPEED, CLR_BULLET_ENE));
+    }
+    this.lastFireTime = millis();
+    return true;
+  }
+
+  draw() {
+    if (!this.alive) return;
+    if (!this.isAlerted()) {
+      push();
+      translate(this.x, this.y);
+      stroke(255, 68, 68, 22);
+      strokeWeight(0.6);
+      noFill();
+      const len = Math.min(this.fovRange, 260);
+      line(
+        0,
+        0,
+        Math.cos(this.angle - this.fovAngle) * len,
+        Math.sin(this.angle - this.fovAngle) * len,
+      );
+      line(
+        0,
+        0,
+        Math.cos(this.angle + this.fovAngle) * len,
+        Math.sin(this.angle + this.fovAngle) * len,
+      );
+      arc(0, 0, len * 2, len * 2, this.angle - this.fovAngle, this.angle + this.fovAngle);
+      pop();
+    }
+    const col = this._hitFlash > 0 ? '#FFFFFF' : this.isAlerted() ? CLR_ENEMY_ALERT : CLR_HEAVY;
+    this.drawBody(col, SW_TANK * 1.3);
+
+    // HP pips above the tank (small filled squares)
+    push();
+    translate(this.x, this.y - this.size * 2.0);
+    const pipW = 7;
+    const gap = 3;
+    const totalW = HEAVY_HP * (pipW + gap) - gap;
+    for (let i = 0; i < HEAVY_HP; i++) {
+      const px = -totalW / 2 + i * (pipW + gap);
+      noStroke();
+      fill(i < this.hp ? CLR_HEAVY : '#332222');
+      rect(px, -4, pipW, 4);
+    }
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BOSS TANK  – spawns on every BOSS_WAVE_INTERVAL wave
+// Extends Tank directly (not Enemy) — always engaged, no patrol.
+// Lives in the enemies[] array so existing bullet/mine collision just works.
+// ═══════════════════════════════════════════════════════════════════════════
+class Boss extends Tank {
+  constructor(x, y) {
+    super(x, y, BOSS_SIZE);
+    this.hp = BOSS_HP;
+    this.value = BOSS_SCORE_VALUE;
+    this.fireRateMs = BOSS_FIRE_RATE_MS;
+    // Boss has no section — it roams freely
+    this.section = { col: -1, row: -1 };
+    this._glowPhase = 0; // drives the outline pulse
+  }
+
+  get phase() {
+    return this.hp <= Math.floor(BOSS_HP / 2) ? 2 : 1;
+  }
+
+  // Returns true if a bullet was fired this frame.
+  update(player, bullets) {
+    if (!this.alive) return false;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    // Always hunts the player
+    const speed = this.phase === 2 ? BOSS_SPEED * 1.35 : BOSS_SPEED;
+    const rotSpeed = this.phase === 2 ? BOSS_ROT_SPEED * 1.4 : BOSS_ROT_SPEED;
+    this._rotateToward(angleToPlayer, rotSpeed);
+
+    const fireRange = ENEMY_FIRE_RANGE * 1.2;
+    if (dist > fireRange) {
+      this.x += Math.cos(this.angle) * speed;
+      this.y += Math.sin(this.angle) * speed;
+    } else {
+      // Strafe
+      const ideal = fireRange * 0.65;
+      if (dist > ideal) {
+        this.x += Math.cos(angleToPlayer) * speed * 0.8;
+        this.y += Math.sin(angleToPlayer) * speed * 0.8;
+      } else {
+        const perp = angleToPlayer + Math.PI / 2;
+        this.x += Math.cos(perp) * speed * 0.6;
+        this.y += Math.sin(perp) * speed * 0.6;
+      }
+    }
+
+    this.x = Math.max(0, Math.min(WORLD_W, this.x));
+    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+
+    this._glowPhase += 0.12;
+
+    // Fire: phase 2 fires a spread of 3 bullets
+    const rateMs = this.phase === 2 ? BOSS_FIRE_RATE_P2_MS : BOSS_FIRE_RATE_MS;
+    this.fireRateMs = rateMs;
+    if (Math.abs(this._angleDiff(this.angle, angleToPlayer)) < ENEMY_FIRE_ARC * 1.5) {
+      if (this.phase === 2) {
+        return this._tryFireSpread(bullets);
+      }
+      return this.tryFire(bullets, ENEMY_BULLET_SPEED * 1.2, CLR_BOSS);
+    }
+    return false;
+  }
+
+  _tryFireSpread(bullets) {
+    if (millis() - this.lastFireTime < this.fireRateMs) return false;
+    const offsets = [-0.18, 0, 0.18];
+    for (const off of offsets) {
+      const bx = this.x + Math.cos(this.angle + off) * this.size * 1.7;
+      const by = this.y + Math.sin(this.angle + off) * this.size * 1.7;
+      bullets.push(new Bullet(bx, by, this.angle + off, ENEMY_BULLET_SPEED * 1.2, CLR_BOSS));
+    }
+    this.lastFireTime = millis();
+    return true;
+  }
+
+  // Absorb one hit. Returns true if destroyed.
+  hit() {
+    this.hp--;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return true;
+    }
+    return false;
+  }
+
+  // Boss is always alerted (always hunting — needed by Radar and alert system).
+  isAlerted() {
+    return true;
+  }
+
+  _angleDiff(a, b) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  _rotateToward(target, speed) {
+    const diff = this._angleDiff(this.angle, target);
+    this.angle += Math.max(-speed, Math.min(speed, diff));
+  }
+
+  draw() {
+    if (!this.alive) return;
+
+    // Pulsing outer glow ring
+    const glowAlpha = Math.floor((Math.sin(this._glowPhase) * 0.5 + 0.5) * 180 + 50);
+    push();
+    translate(this.x, this.y);
+    noFill();
+    stroke(255, 136, 0, glowAlpha);
+    strokeWeight(3);
+    circle(0, 0, this.size * 3.2);
+    strokeWeight(1.5);
+    circle(0, 0, this.size * 2.6);
+    pop();
+
+    // Draw body in boss colour, with HP bar below
+    this.drawBody(this.phase === 2 ? '#FF4444' : CLR_BOSS, SW_TANK + 1);
+
+    // HP pips above the tank
+    push();
+    translate(this.x, this.y - this.size * 1.8);
+    const pipW = 10;
+    const gap = 4;
+    const totalW = BOSS_HP * (pipW + gap) - gap;
+    for (let i = 0; i < BOSS_HP; i++) {
+      const px = -totalW / 2 + i * (pipW + gap);
+      noStroke();
+      fill(i < this.hp ? CLR_BOSS : '#333300');
+      rect(px, -5, pipW, 5);
+    }
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // BULLET
 // ═══════════════════════════════════════════════════════════════════════════
 class Bullet {
@@ -393,6 +838,8 @@ class Bullet {
     this.col = col;
     this.lifetime = BULLET_LIFETIME;
     this.alive = true;
+    this.canBounce = false; // set true by ricochet power-up
+    this.bounced = false; // bounces at most once
     this.spinAngle = Math.random() * Math.PI * 2;
     // Each bullet spins at a slightly different rate
     this.spinSpeed = BULLET_SPIN * (0.7 + Math.random() * 0.6);
@@ -442,15 +889,37 @@ class Obstacle {
     this.size = size;
     this.angle = random(TWO_PI);
     this.radius = size * 0.85;
+    this.alive = true;
+    this.hp = OBSTACLE_HP;
+    this._hitFlash = 0;
     // Deterministic seed for rock shape
     this._seed = Math.floor(x * 0.07 + y * 0.13) % 997;
   }
 
+  // Called when hit by a player bullet. Returns true if the obstacle is destroyed.
+  hit() {
+    this.hp--;
+    this._hitFlash = 6;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return true;
+    }
+    return false;
+  }
+
   draw() {
+    if (!this.alive) return;
     push();
     translate(this.x, this.y);
     rotate(this.angle);
-    stroke(CLR_OBSTACLE);
+    if (this._hitFlash > 0) {
+      stroke(CLR_BULLET_PLR); // bright green flash on hit
+      this._hitFlash--;
+    } else {
+      // Dim progressively as HP is lost (full → 35 % base opacity)
+      const alpha = Math.floor(obstacleOpacity(this.hp, OBSTACLE_HP) * 255);
+      stroke(0, 170, 42, alpha);
+    }
     strokeWeight(SW_OBSTACLE);
     noFill();
 
@@ -794,7 +1263,7 @@ class Bunker {
 // RADAR
 // ═══════════════════════════════════════════════════════════════════════════
 class Radar {
-  draw(player, enemies, obstacles, bunkers = [], mines = []) {
+  draw(player, enemies, obstacles, bunkers = [], mines = [], turrets = []) {
     push();
 
     // Border only – no fill so the game world shows through
@@ -843,6 +1312,21 @@ class Radar {
       stroke(CLR_ENEMY);
       strokeWeight(0.8);
       rect(rx - 3, ry - 3, 6, 6);
+    }
+
+    // Turrets – red diamond
+    for (const t of turrets) {
+      if (!t.alive) continue;
+      const rx = RADAR_X + t.x * RADAR_SCALE_X;
+      const ry = RADAR_Y + t.y * RADAR_SCALE_Y;
+      stroke(CLR_TURRET);
+      strokeWeight(1);
+      noFill();
+      const ds = 3;
+      line(rx, ry - ds, rx + ds, ry);
+      line(rx + ds, ry, rx, ry + ds);
+      line(rx, ry + ds, rx - ds, ry);
+      line(rx - ds, ry, rx, ry - ds);
     }
 
     // Enemies – alerted ones blink orange, patrolling ones are dim red
@@ -1000,6 +1484,38 @@ class Mine {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// MUZZLE FLASH
+// Brief bright circle at the barrel tip when a tank fires. Lives in particles[].
+// ═══════════════════════════════════════════════════════════════════════════
+class MuzzleFlash {
+  constructor(x, y, angle, tankSize) {
+    // Position at barrel tip (same offset as Bullet spawn in tryFire)
+    const pos = muzzlePosition(x, y, angle, tankSize);
+    this.x = pos.x;
+    this.y = pos.y;
+    this.life = 1.0;
+    this.r = tankSize * 0.4; // scales with tank size
+  }
+
+  get alive() {
+    return this.life > 0;
+  }
+
+  update() {
+    this.life -= 0.22; // ~5 frames
+  }
+
+  draw() {
+    const alpha = Math.floor(this.life * 255);
+    push();
+    noStroke();
+    fill(255, 255, 200, alpha);
+    circle(this.x, this.y, this.r * 2 * this.life + 2);
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // SHOCKWAVE
 // Expanding ring spawned at mine explosion centre. Lives in the particles array.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1037,16 +1553,214 @@ class Shockwave {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// POWER-UP  – collectable item. Player drives over it to activate.
+// ═══════════════════════════════════════════════════════════════════════════
+class PowerUp {
+  constructor(x, y, type) {
+    this.x = x;
+    this.y = y;
+    this.type = type;
+    this.size = PU_SIZE;
+    this.radius = PU_SIZE;
+    this.alive = true;
+    this._phase = Math.random() * Math.PI * 2; // for pulsing animation
+  }
+
+  _colour() {
+    switch (this.type) {
+      case PU_SHIELD:
+        return CLR_PU_SHIELD;
+      case PU_RAPID:
+        return CLR_PU_RAPID;
+      case PU_SPEED:
+        return CLR_PU_SPEED;
+      case PU_RICOCHET:
+        return CLR_PU_RICOCHET;
+      case PU_NUKE:
+        return CLR_PU_NUKE;
+      default:
+        return '#FFFFFF';
+    }
+  }
+
+  _label() {
+    switch (this.type) {
+      case PU_SHIELD:
+        return 'S';
+      case PU_RAPID:
+        return 'R';
+      case PU_SPEED:
+        return 'V';
+      case PU_RICOCHET:
+        return 'B';
+      case PU_NUKE:
+        return 'N';
+      default:
+        return '?';
+    }
+  }
+
+  draw() {
+    if (!this.alive) return;
+    this._phase += 0.06;
+    const pulse = Math.sin(this._phase) * 0.3 + 0.7; // 0.4–1.0
+    const col = this._colour();
+    push();
+    translate(this.x, this.y);
+    noFill();
+    stroke(col);
+    strokeWeight(1.5);
+    // Outer rotating square
+    rotate(this._phase * 0.4);
+    rect(-this.size * pulse, -this.size * pulse, this.size * 2 * pulse, this.size * 2 * pulse);
+    rotate(-this._phase * 0.8);
+    // Inner diamond
+    beginShape();
+    vertex(0, -this.size * 0.65 * pulse);
+    vertex(this.size * 0.65 * pulse, 0);
+    vertex(0, this.size * 0.65 * pulse);
+    vertex(-this.size * 0.65 * pulse, 0);
+    endShape(CLOSE);
+
+    // Label
+    noStroke();
+    fill(col);
+    textFont('monospace');
+    textSize(9);
+    textAlign(CENTER, CENTER);
+    text(this._label(), 0, 0);
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TURRET  – stationary 360° gun emplacement. Lives in a dedicated turrets[].
+// ═══════════════════════════════════════════════════════════════════════════
+class Turret {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.size = TURRET_SIZE;
+    this.radius = TURRET_SIZE; // collision radius
+    this.angle = Math.random() * Math.PI * 2;
+    this.hp = TURRET_HP;
+    this.alive = true;
+    this.value = TURRET_SCORE_VALUE;
+    this.fireRateMs = TURRET_FIRE_RATE_MS;
+    this.lastFireTime = -999999;
+    this._hitFlash = 0;
+    this.section = {
+      col: Math.min(Math.floor(x / SECTION_W), SECTION_COLS - 1),
+      row: Math.min(Math.floor(y / SECTION_H), SECTION_ROWS - 1),
+    };
+  }
+
+  // Rotate toward player; fire when aimed within a generous arc (360° sweep).
+  // Returns true if a bullet was fired.
+  update(player, bullets) {
+    if (!this.alive) return false;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    // Smoothly rotate toward player
+    let diff = angleToPlayer - this.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.angle += Math.max(-TURRET_ROT_SPEED, Math.min(TURRET_ROT_SPEED, diff));
+
+    if (this._hitFlash > 0) this._hitFlash--;
+
+    // Fire when barrel is roughly aimed at player
+    if (Math.abs(diff) < 0.3) {
+      if (millis() - this.lastFireTime >= this.fireRateMs) {
+        const bx = this.x + Math.cos(this.angle) * this.size * 1.8;
+        const by = this.y + Math.sin(this.angle) * this.size * 1.8;
+        bullets.push(new Bullet(bx, by, this.angle, ENEMY_BULLET_SPEED, CLR_BULLET_ENE));
+        this.lastFireTime = millis();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Absorb one hit. Returns true if destroyed.
+  hit() {
+    this.hp--;
+    this._hitFlash = 8;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return true;
+    }
+    return false;
+  }
+
+  // Turret is always a threat — shows on radar as alerted.
+  isAlerted() {
+    return true;
+  }
+
+  draw() {
+    if (!this.alive) return;
+    push();
+    translate(this.x, this.y);
+
+    const col = this._hitFlash > 0 ? '#FFFFFF' : CLR_TURRET;
+
+    // Octagonal base
+    stroke(col);
+    strokeWeight(SW_TANK);
+    noFill();
+    beginShape();
+    for (let i = 0; i < 8; i++) {
+      const a = (TWO_PI / 8) * i + Math.PI / 8;
+      vertex(Math.cos(a) * this.size, Math.sin(a) * this.size);
+    }
+    endShape(CLOSE);
+
+    // Inner ring
+    strokeWeight(1);
+    circle(0, 0, this.size * 0.9);
+
+    // Barrel
+    rotate(this.angle);
+    strokeWeight(SW_TANK);
+    line(0, 0, this.size * 1.8, 0);
+    strokeWeight(1.5);
+    line(0, -3, 0, 3); // perpendicular base mark
+
+    // HP pips — dots below the barrel tip
+    pop();
+
+    push();
+    translate(this.x, this.y - this.size * 1.6);
+    noStroke();
+    for (let i = 0; i < TURRET_HP; i++) {
+      fill(i < this.hp ? CLR_TURRET : '#331111');
+      circle(-((TURRET_HP - 1) * 6) / 2 + i * 6, 0, 4);
+    }
+    pop();
+  }
+}
+
 export {
   Camera,
   Tank,
   Player,
   Enemy,
+  Scout,
+  HeavyTank,
+  Boss,
+  Turret,
+  PowerUp,
   Bullet,
   Obstacle,
   Particle,
   Crater,
   Bunker,
+  MuzzleFlash,
   Radar,
   HUD,
   Mine,

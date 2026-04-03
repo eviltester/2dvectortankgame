@@ -1,4 +1,15 @@
 /**
+ * Wraps an angle in radians to the range [-PI, PI].
+ * @param {number} a
+ * @returns {number}
+ */
+export function normaliseAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+/**
  * Returns true if two circles overlap (strictly, not just touching).
  */
 export function circlesOverlap(ax, ay, ar, bx, by, br) {
@@ -63,4 +74,116 @@ export function isTankInBlast(tankX, tankY, mineX, mineY, blastR) {
   const dx = tankX - mineX;
   const dy = tankY - mineY;
   return dx * dx + dy * dy < blastR * blastR;
+}
+
+/**
+ * Returns the world-space position of a muzzle flash / bullet spawn point.
+ * Barrel tip is BARREL_FACTOR (1.7) × tankSize ahead of the tank centre.
+ * @param {number} x - tank centre x
+ * @param {number} y - tank centre y
+ * @param {number} angle - tank facing angle (radians)
+ * @param {number} tankSize - half-length of the tank body
+ * @returns {{ x: number, y: number }}
+ */
+export function muzzlePosition(x, y, angle, tankSize) {
+  const BARREL_FACTOR = 1.7;
+  return {
+    x: x + Math.cos(angle) * tankSize * BARREL_FACTOR,
+    y: y + Math.sin(angle) * tankSize * BARREL_FACTOR,
+  };
+}
+
+/**
+ * Returns the next screen-shake amount after one frame of decay.
+ * @param {number} current - current shake amount
+ * @param {number} decay - multiplicative decay factor per frame (e.g. 0.85)
+ * @returns {number}
+ */
+export function shakeDecay(current, decay) {
+  return current * decay;
+}
+
+/**
+ * Returns the opacity fraction [0, 1] for an obstacle based on remaining HP.
+ * At full HP the obstacle is fully opaque; at 1 HP it is noticeably dimmer.
+ * Formula: 0.35 + 0.65 * (hp / maxHp)
+ * @param {number} hp - current hit points
+ * @param {number} maxHp - maximum hit points
+ * @returns {number} opacity in [0.35, 1.0]
+ */
+export function obstacleOpacity(hp, maxHp) {
+  return 0.35 + 0.65 * (hp / maxHp);
+}
+
+/**
+ * Returns the enemy variant type to spawn for a given wave and a [0,1) random value.
+ * - wave < 3  → always 'normal'
+ * - wave 3–4  → 25 % scout, 75 % normal
+ * - wave 5+   → 25 % scout, 25 % heavy, 50 % normal
+ * @param {number} waveNum
+ * @param {number} rand - value in [0, 1)
+ * @returns {'normal'|'scout'|'heavy'}
+ */
+export function pickEnemyType(waveNum, rand) {
+  if (waveNum < 3) return 'normal';
+  const scoutChance = 0.25;
+  const heavyChance = waveNum >= 5 ? 0.25 : 0;
+  if (rand < scoutChance) return 'scout';
+  if (rand < scoutChance + heavyChance) return 'heavy';
+  return 'normal';
+}
+
+/**
+ * Returns true if a timed power-up is still active.
+ * @param {number} expiresAt - millis() timestamp when the effect expires (0 = inactive)
+ * @param {number} now - current millis() value
+ * @returns {boolean}
+ */
+export function isPowerupActive(expiresAt, now) {
+  return now < expiresAt;
+}
+
+/**
+ * Returns the remaining duration of a power-up in seconds (rounded up), or 0 if expired.
+ * @param {number} expiresAt
+ * @param {number} now
+ * @returns {number}
+ */
+export function powerupSecsLeft(expiresAt, now) {
+  return Math.max(0, Math.ceil((expiresAt - now) / 1000));
+}
+
+/**
+ * Returns the boss phase (1 or 2) given current and max HP.
+ * Phase 2 kicks in when hp <= floor(maxHp / 2).
+ * @param {number} hp
+ * @param {number} maxHp
+ * @returns {1|2}
+ */
+export function bossPhase(hp, maxHp) {
+  return hp <= Math.floor(maxHp / 2) ? 2 : 1;
+}
+
+/**
+ * Inserts a new high-score entry into a sorted array and returns the top N.
+ * Pure function — does not touch localStorage.
+ * @param {Array<{score:number, wave:number}>} scores - existing entries, sorted descending
+ * @param {{score:number, wave:number}} entry - new entry to add
+ * @param {number} maxEntries - maximum number of entries to keep (default 10)
+ * @returns {Array<{score:number, wave:number}>}
+ */
+export function insertHighScore(scores, entry, maxEntries = 10) {
+  return [...scores, entry].sort((a, b) => b.score - a.score).slice(0, maxEntries);
+}
+
+/**
+ * Returns true if the given score qualifies for the high score table.
+ * @param {Array<{score:number, wave:number}>} scores - existing entries, sorted descending
+ * @param {number} score - score to test
+ * @param {number} maxEntries - size of the table (default 10)
+ * @returns {boolean}
+ */
+export function isHighScore(scores, score, maxEntries = 10) {
+  if (scores.length < maxEntries) return true;
+  return score > scores[scores.length - 1].score;
 }

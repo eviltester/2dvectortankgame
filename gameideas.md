@@ -1,0 +1,40 @@
+- more control options
+  - [x] fixed turret
+  - [x] rotate turret separate from movement
+  - tank controls left and right up/down control treads, left/right are turret rotation (gamepad only)
+
+- alert zoom in modes
+  - when in alert the enemies know exactly where player is (current)
+  - when in alert the enemies know where the player was when the alert was triggered (this should be the default)
+
+- acceleration and deceleration rather than just go/stop
+
+- add sound effects
+
+- configurable screen sizes - fill screen/full screen (scale to screen size)
+- zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)
+
+- add animation on screen - tanks moving around in background and turrents and mines, respawn tanks if they die
+- add instructions on screen - show each enemy and feature with explanation in sequences - animate show, reveal for 5 seconds, animate disappear, loop (allow selecting with joypad and left/right to go through or back (instant appear, disappear))
+- multiple enemy types
+  - [x] tower turrets
+  - [x] small fast tanks (scouts)
+  - [x] heavy tanks
+  - normal tanks
+  - tanks with fixed turret
+  - tanks with rotation turrets
+  - tanks with boolean move or rotate turret
+  - helicopters or drones to 'find' player and alert tanks - once spotted they let the tanks know where the player was and tanks go to that position
+
+- [x] upgrades after wave - cost score - in a 'shop'
+- [x] boss waves
+- starting wave selector (allows testing and allows player to advance through game)
+
+- package as an executable with electron or nw.js or tauri
+- have a 'config' screen where game and enemy configurations can be tweaked e.g. rotation speed of turrets (activate with a secret code on front screen up up, down down, left right, left right, fire fire)
+- varying size and number of sectors in levels e.g. 4, 2 (would change dynamics of enemies being alerted)
+- multiple armies in different sectors
+- wave objectives - kill all enemies, take out the bunker, capture the flag
+- have fuel depots that can be shot and explode causing damage or can be 'stolen' by standing next to (have a 'fullness' indicator - this also controls explosion strength)
+- have selectable weapons rather than just pickup instant power-ups
+- different game modes - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one
