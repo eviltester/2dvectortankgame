@@ -34,6 +34,16 @@ export function stepMovementSpeed(current, target, profile) {
 }
 
 /**
+ * Returns the largest square side that fits the current browser window.
+ * @param {number} windowW
+ * @param {number} windowH
+ * @returns {number}
+ */
+export function squareCanvasSize(windowW, windowH) {
+  return Math.max(1, Math.floor(Math.min(windowW, windowH)));
+}
+
+/**
  * Returns the clamped section coordinates for a world position.
  * @param {number} x
  * @param {number} y

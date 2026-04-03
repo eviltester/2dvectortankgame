@@ -17,6 +17,10 @@ Zone of Battle 2D is a top-down 2D tank combat game inspired by the classic Atar
   - `js/classes.js` — all entity and UI classes
   - `js/game.js` — p5 setup/draw loop, game state machine, collision, wave spawning
 
+### Responsive Canvas
+
+The game canvas uses a responsive square display size: the canvas element is styled to `min(window.innerWidth, window.innerHeight)` and updated on browser resize. This guarantees the largest square that fits the browser at all times; in landscape, the square is height-bound and remains centered.
+
 ---
 
 ## World

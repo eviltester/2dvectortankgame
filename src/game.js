@@ -86,6 +86,7 @@ import {
   pickEnemyType,
   sectionAt,
   isNearAnyCircle,
+  squareCanvasSize,
 } from './utils.js';
 import {
   enemyShotSoundTypeForShooter,
@@ -206,12 +207,21 @@ function saveHighScore(score, waveNum) {
 
 let _highScores = loadHighScores(); // cached; refreshed after each game over
 let _lastScoreIsHigh = false; // true when the just-ended game made the table
+let _canvasEl = null;
+
+function _fitCanvasToWindow() {
+  if (!_canvasEl) return;
+  const side = squareCanvasSize(windowWidth, windowHeight);
+  _canvasEl.style('width', `${side}px`);
+  _canvasEl.style('height', `${side}px`);
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // p5 SETUP
 // ═══════════════════════════════════════════════════════════════════════════
 function setup() {
-  createCanvas(VIEWPORT_W, VIEWPORT_H);
+  _canvasEl = createCanvas(VIEWPORT_W, VIEWPORT_H);
+  _fitCanvasToWindow();
   camera = new Camera();
   radar = new Radar();
   hud = new HUD();
@@ -1836,6 +1846,10 @@ function keyReleased() {
   // No manual key state to clear — all keys polled via keyIsDown() in draw().
 }
 
+function windowResized() {
+  _fitCanvasToWindow();
+}
+
 function mousePressed() {
   sound.resume(); // unlock AudioContext on first gesture
   if (gameState === STATE_TITLE) {
@@ -1870,4 +1884,4 @@ function mousePressed() {
   }
 }
 
-export { setup, draw, keyPressed, keyReleased, mousePressed };
+export { setup, draw, keyPressed, keyReleased, mousePressed, windowResized };

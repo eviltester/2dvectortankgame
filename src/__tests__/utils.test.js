@@ -21,6 +21,7 @@ import {
   inSameSection,
   isNearAnyCircle,
   stepMovementSpeed,
+  squareCanvasSize,
 } from '../utils.js';
 
 // ─── circlesOverlap ──────────────────────────────────────────────────────────
@@ -185,6 +186,21 @@ describe('stepMovementSpeed', () => {
   it('snaps in instant mode', () => {
     const next = stepMovementSpeed(1.2, -3, { mode: 'instant', accel: 0.1, decel: 0.1 });
     expect(next).toBe(-3);
+  });
+});
+
+describe('squareCanvasSize', () => {
+  it('uses window height in landscape', () => {
+    expect(squareCanvasSize(1400, 900)).toBe(900);
+  });
+
+  it('uses window width in portrait', () => {
+    expect(squareCanvasSize(700, 1200)).toBe(700);
+  });
+
+  it('floors fractional values and never returns below 1', () => {
+    expect(squareCanvasSize(500.9, 500.1)).toBe(500);
+    expect(squareCanvasSize(0, 0)).toBe(1);
   });
 });
 
