@@ -1377,7 +1377,7 @@ class Bunker {
 // RADAR
 // ═══════════════════════════════════════════════════════════════════════════
 class Radar {
-  draw(player, enemies, obstacles, bunkers = [], mines = [], turrets = []) {
+  draw(player, enemies, obstacles, bunkers = [], mines = [], turrets = [], fuelDepots = []) {
     push();
 
     // Border only – no fill so the game world shows through
@@ -1441,6 +1441,17 @@ class Radar {
       line(rx + ds, ry, rx, ry + ds);
       line(rx, ry + ds, rx - ds, ry);
       line(rx - ds, ry, rx, ry - ds);
+    }
+
+    // Fuel depots – orange filled square, shrinks as fuel is drained
+    for (const depot of fuelDepots) {
+      if (!depot.alive) continue;
+      const rx = RADAR_X + depot.x * RADAR_SCALE_X;
+      const ry = RADAR_Y + depot.y * RADAR_SCALE_Y;
+      const ds = 2 + (depot.fuel / FUEL_DEPOT_MAX_FUEL) * 2; // 2–4 px
+      noStroke();
+      fill('#FF8800');
+      rect(rx - ds / 2, ry - ds / 2, ds, ds);
     }
 
     // Enemies – alerted ones blink orange, patrolling ones are dim red

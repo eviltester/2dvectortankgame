@@ -39,7 +39,7 @@
 - varying size and number of sectors in levels e.g. 4, 2 (would change dynamics of enemies being alerted)
 - multiple armies in different sectors
 - wave objectives - kill all enemies, take out the bunker, capture the flag
-- have fuel depots that can be shot and explode causing damage or can be 'stolen' by standing next to (have a 'fullness' indicator - this also controls explosion strength)
+- [x] have fuel depots that can be shot and explode causing damage or can be 'stolen' by standing next to (have a 'fullness' indicator - this also controls explosion strength)
 - have selectable weapons rather than just pickup instant power-ups
 - different game modes - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one
 - cloaked enemies that do not appear on radar

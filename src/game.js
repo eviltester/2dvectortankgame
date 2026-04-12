@@ -875,7 +875,7 @@ function drawPlaying() {
   // ── HUD / RADAR (screen space) ────────────────────────────────────────────
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers, mines, turrets);
+  radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots);
 
   // Power-up status bar
   _drawPowerupHUD();
@@ -927,7 +927,7 @@ function drawWaveClear() {
     }
     camera.end();
 
-    radar.draw(player, [], obstacles, bunkers, mines, turrets);
+    radar.draw(player, [], obstacles, bunkers, mines, turrets, fuelDepots);
     hud.draw(player, wave - 1, 0);
 
     hud.drawCentreMessage('SECTOR CLEAR', 36, 0.32);
@@ -1001,7 +1001,7 @@ function drawDead() {
 
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers, mines, turrets);
+  radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots);
 
   hud.drawCentreMessage('TANK DESTROYED', 30, 0.45);
   const secsLeft = Math.ceil((deadTimer - millis()) / 1000);
