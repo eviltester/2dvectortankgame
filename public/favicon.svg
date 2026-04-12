@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Black background -->
+  <rect width="32" height="32" fill="#000"/>
+  <!-- Tank body -->
+  <rect x="8" y="11" width="16" height="10" fill="none" stroke="#00aa2a" stroke-width="1.5"/>
+  <!-- Tank turret -->
+  <rect x="12" y="13" width="8" height="6" fill="none" stroke="#00aa2a" stroke-width="1.2"/>
+  <!-- Gun barrel -->
+  <line x1="16" y1="13" x2="16" y2="5" stroke="#00aa2a" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Left track -->
+  <rect x="5" y="10" width="3" height="12" fill="none" stroke="#00aa2a" stroke-width="1"/>
+  <!-- Right track -->
+  <rect x="24" y="10" width="3" height="12" fill="none" stroke="#00aa2a" stroke-width="1"/>
+</svg>
