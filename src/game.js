@@ -150,6 +150,7 @@ let _prevGamepadFire = false;
 let _lastMineBeepMs = 0;
 let _lastPowerupBeepMs = 0;
 let _lastSiphonBeepMs = 0;
+let _siphonScoreAccum = 0; // fractional score accumulator for fuel siphoning
 // Cap enemy fire sounds to avoid cacophony when many enemies shoot at once
 let _enemySoundsThisFrame = 0;
 let _prevDpadUp = false;
@@ -700,6 +701,70 @@ const _ATTRACT_ITEMS = [
     desc1: 'Stand next to it to siphon fuel for score.',
     desc2: 'Shoot it to explode — bigger blast when full.',
     create: (cx, cy) => new FuelDepot(cx, cy),
+  },
+  {
+    key: 'zoom',
+    title: 'ZOOM VIEW',
+    desc1: 'Mouse Wheel  or  LB / RB shoulder buttons',
+    desc2: 'to zoom the view in and out  ( 0.4\u00d7 \u2013 2.0\u00d7 ).',
+    // Returns a plain object whose draw() renders a magnifying-glass icon
+    create: (cx, cy) => ({
+      _cx: cx,
+      _cy: cy,
+      _phase: 0,
+      draw() {
+        this._phase += 0.04;
+        const t = this._phase;
+        // Animated zoom pulse — lens scale oscillates between 0.7× and 1.6×
+        const pulse = 1.0 + 0.45 * Math.sin(t);
+
+        push();
+        translate(this._cx, this._cy - 8);
+
+        // ── Concentric rings to suggest changing zoom level ──────────────
+        noFill();
+        strokeWeight(1);
+        for (let i = 1; i <= 3; i++) {
+          const r = i * 18 * pulse;
+          const alpha = Math.max(0, 255 - i * 55);
+          stroke(0, alpha, 0);
+          ellipse(0, 0, r * 2, r * 2);
+        }
+
+        // ── Magnifying glass lens ────────────────────────────────────────
+        const lensR = 22 * pulse;
+        stroke(CLR_PRIMARY);
+        strokeWeight(2);
+        noFill();
+        ellipse(0, 0, lensR * 2, lensR * 2);
+
+        // Cross-hairs inside lens
+        strokeWeight(1);
+        stroke('#55AA55');
+        const ch = lensR * 0.55;
+        line(-ch, 0, ch, 0);
+        line(0, -ch, 0, ch);
+
+        // Handle — bottom-right
+        const ha = Math.PI * 0.78;
+        const hx1 = Math.cos(ha) * lensR;
+        const hy1 = Math.sin(ha) * lensR;
+        stroke(CLR_PRIMARY);
+        strokeWeight(3);
+        line(hx1, hy1, hx1 + 14, hy1 + 14);
+
+        // ── +/- labels left and right of lens ───────────────────────────
+        noStroke();
+        fill(CLR_PRIMARY);
+        textFont('monospace');
+        textAlign(CENTER, CENTER);
+        textSize(13);
+        text('\u2212', -50, 0); // minus sign
+        text('+', 50, 0);
+
+        pop();
+      },
+    }),
   },
 ];
 
@@ -1341,15 +1406,21 @@ function handleCollisions() {
     obstacles = obstacles.filter((o) => o.alive);
   }
 
-  // 4. Player vs obstacles + craters (push apart)
+  // 4. Player vs obstacles + craters + fuel depots (push apart)
   for (const o of obstacles) pushApart(player, o);
   for (const c of craters) pushApart(player, c);
+  for (const d of fuelDepots) {
+    if (d.alive) pushApart(player, d);
+  }
 
-  // 5. Enemies vs obstacles + craters (push apart)
+  // 5. Enemies vs obstacles + craters + fuel depots (push apart)
   for (const e of enemies) {
     if (!e.alive) continue;
     for (const o of obstacles) pushApart(e, o);
     for (const c of craters) pushApart(e, c);
+    for (const d of fuelDepots) {
+      if (d.alive) pushApart(e, d);
+    }
   }
 
   // 5b. Solid tanks — player/enemies and enemy/enemy cannot overlap
@@ -1563,7 +1634,12 @@ function handleCollisions() {
       if (dist < FUEL_DEPOT_SIPHON_R) {
         const drainPerFrame = FUEL_DEPOT_SIPHON_RATE / 60;
         const drained = depot.drain(drainPerFrame);
-        player.score += Math.floor(drained * FUEL_DEPOT_SCORE_PER_UNIT);
+        _siphonScoreAccum += drained * FUEL_DEPOT_SCORE_PER_UNIT;
+        const wholePoints = Math.floor(_siphonScoreAccum);
+        if (wholePoints > 0) {
+          player.score += wholePoints;
+          _siphonScoreAccum -= wholePoints;
+        }
         // Burbling siphon sound every ~200ms
         if (drained > 0 && millis() - _lastSiphonBeepMs > 200) {
           sound.fuelSiphon();
@@ -2151,6 +2227,7 @@ function initGame(startWave = 1) {
   camera.follow(player.x, player.y);
   camera.zoom = 1.0;
   _zoomLevelIdx = 3;
+  _siphonScoreAccum = 0;
   spawnWave(wave);
   gameState = STATE_PLAYING;
 }
