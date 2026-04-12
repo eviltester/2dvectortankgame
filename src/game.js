@@ -151,6 +151,12 @@ let _prevStickLeft = false;
 let _prevStickRight = false;
 let _shiftWLastMs = 0; // timestamp of last Shift+W press (double-tap turret reset)
 
+// ── Attract mode ──────────────────────────────────────────────────────────────
+let _attractIdx = 0;
+let _attractTimer = 0; // frames elapsed on current item
+let _attractEntity = null; // current dummy entity instance
+const ATTRACT_DURATION = 300; // 5 s at 60 fps
+
 // ── Danger alert messages ─────────────────────────────────────────────────
 const DANGER_MESSAGES = [
   '! ALERT !',
@@ -324,8 +330,6 @@ function draw() {
 // TITLE SCREEN
 // ═══════════════════════════════════════════════════════════════════════════
 function drawTitle() {
-  _drawTitleDeco();
-
   push();
   noStroke();
   textFont('monospace');
@@ -339,7 +343,7 @@ function drawTitle() {
   textSize(14);
   fill('#55AA55');
   textAlign(CENTER, CENTER);
-  text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.35);
+  text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.29);
 
   // Main menu
   const cx = VIEWPORT_W * 0.2;
@@ -353,7 +357,7 @@ function drawTitle() {
     `CONTROL MODE  \u2013  ${modeLabel}`,
     `FULL SCREEN  \u2013  ${fullScreenLabel}`,
   ];
-  const itemY = [VIEWPORT_H * 0.39, VIEWPORT_H * 0.5, VIEWPORT_H * 0.61, VIEWPORT_H * 0.72];
+  const itemY = [VIEWPORT_H * 0.57, VIEWPORT_H * 0.64, VIEWPORT_H * 0.71, VIEWPORT_H * 0.78];
 
   for (let i = 0; i < items.length; i++) {
     const sel = i === _titleCursor;
@@ -366,13 +370,13 @@ function drawTitle() {
     fill('#55AA55');
     textSize(13);
     textAlign(LEFT, CENTER);
-    text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.555);
+    text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.695);
   }
   if (_titleCursor === 3) {
     fill('#55AA55');
     textSize(13);
     textAlign(LEFT, CENTER);
-    text('\u2190 NO   \u2192 YES   SPACE TOGGLE', cx + 20, VIEWPORT_H * 0.78);
+    text('\u2190 NO   \u2192 YES   SPACE TOGGLE', cx + 20, VIEWPORT_H * 0.815);
   }
 
   textSize(13);
@@ -381,13 +385,16 @@ function drawTitle() {
   text(
     'UP/DOWN SELECT   \u2190\u2192 ADJUST VALUE   SPACE/A/RT/RB ACTION',
     VIEWPORT_W * 0.37,
-    VIEWPORT_H * 0.86,
+    VIEWPORT_H * 0.92,
   );
 
   pop();
 
   // High score table — right column
   _drawHighScoreTable();
+
+  // Attract mode panel — bottom centre
+  _drawAttractMode();
 }
 
 function drawControls() {
@@ -494,34 +501,211 @@ function _drawHighScoreTable() {
   pop();
 }
 
-function _drawTitleDeco() {
-  // Static pyramid and pillar decorations
-  push();
-  stroke(CLR_OBSTACLE);
-  strokeWeight(1.5);
-  noFill();
+// ── Attract mode ─────────────────────────────────────────────────────────────
 
-  // Left pyramid
-  translate(120, VIEWPORT_H * 0.22);
-  triangle(-28, 18, 28, 18, 0, -28);
-  line(-28, 18, 0, 2);
-  line(28, 18, 0, 2);
-  line(0, -28, 0, 2);
-  triangle(-13, 8, 13, 8, 0, -13);
-  pop();
+const _ATTRACT_ITEMS = [
+  {
+    key: 'enemy',
+    title: 'ENEMY TANK',
+    desc1: 'Standard combat tank.',
+    desc2: 'Patrols its section and hunts intruders.',
+    create: (cx, cy) => new Enemy(cx, cy, 0, 0),
+  },
+  {
+    key: 'scout',
+    title: 'SCOUT TANK',
+    desc1: 'Fast, lightly armoured.',
+    desc2: 'Patrols with a wide vision cone.',
+    create: (cx, cy) => new Scout(cx, cy, 0, 0),
+  },
+  {
+    key: 'heavy',
+    title: 'HEAVY TANK',
+    desc1: 'Thick-plated. Takes 3 hits to destroy.',
+    desc2: 'Fires slowly.',
+    create: (cx, cy) => {
+      const t = new HeavyTank(cx, cy, 0, 0);
+      t.hp = 3;
+      return t;
+    },
+  },
+  {
+    key: 'boss',
+    title: 'BOSS TANK',
+    desc1: 'Appears every 5th wave. Five hit points.',
+    desc2: 'Highly dangerous.',
+    create: (cx, cy) => {
+      const b = new Boss(cx, cy);
+      b._glowPhase = 0;
+      return b;
+    },
+  },
+  {
+    key: 'turret',
+    title: 'GUN TURRET',
+    desc1: 'Stationary but accurate.',
+    desc2: 'Tracks and fires in all directions.',
+    create: (cx, cy) => new Turret(cx, cy),
+  },
+  {
+    key: 'bunker',
+    title: 'BUNKER',
+    desc1: 'Spawns enemy tanks.',
+    desc2: 'Destroy it to stop reinforcements.',
+    create: (cx, cy) => new Bunker(cx, cy, 0, 0, { size: 30 }),
+  },
+  {
+    key: 'mine',
+    title: 'MINE',
+    desc1: 'Explodes on contact.',
+    desc2: 'Pulses orange when you get close.',
+    create: (cx, cy) => new Mine(cx, cy),
+  },
+  {
+    key: 'shield',
+    title: 'SHIELD',
+    desc1: 'Absorbs one bullet hit completely.',
+    desc2: '',
+    create: (cx, cy) => new PowerUp(cx, cy, PU_SHIELD),
+  },
+  {
+    key: 'rapid',
+    title: 'RAPID FIRE',
+    desc1: 'Triples fire rate for 10 seconds.',
+    desc2: '',
+    create: (cx, cy) => new PowerUp(cx, cy, PU_RAPID),
+  },
+  {
+    key: 'speed',
+    title: 'SPEED BOOST',
+    desc1: 'Increases movement speed 50%',
+    desc2: 'for 8 seconds.',
+    create: (cx, cy) => new PowerUp(cx, cy, PU_SPEED),
+  },
+  {
+    key: 'ricochet',
+    title: 'RICOCHET',
+    desc1: 'Bullets bounce off walls once',
+    desc2: 'for 15 seconds.',
+    create: (cx, cy) => new PowerUp(cx, cy, PU_RICOCHET),
+  },
+  {
+    key: 'nuke',
+    title: 'NUKE',
+    desc1: 'Destroys all enemies in your',
+    desc2: 'current section instantly.',
+    create: (cx, cy) => new PowerUp(cx, cy, PU_NUKE),
+  },
+  {
+    key: 'pyramid',
+    title: 'PYRAMID',
+    desc1: 'Blocks movement and bullets.',
+    desc2: 'Three hits to destroy.',
+    create: (cx, cy) => new Obstacle(cx, cy, 'pyramid', 28),
+  },
+  {
+    key: 'pillar',
+    title: 'PILLAR',
+    desc1: 'Blocks movement and bullets.',
+    desc2: 'Three hits to destroy.',
+    create: (cx, cy) => new Obstacle(cx, cy, 'pillar', 28),
+  },
+  {
+    key: 'rock',
+    title: 'ROCK OUTCROP',
+    desc1: 'Blocks movement and bullets.',
+    desc2: 'Three hits to destroy.',
+    create: (cx, cy) => new Obstacle(cx, cy, 'rock', 28),
+  },
+  {
+    key: 'crater',
+    title: 'CRATER',
+    desc1: 'Left by destroyed obstacles.',
+    desc2: 'Does not block bullets.',
+    create: (cx, cy) => new Crater(cx, cy),
+  },
+];
+
+function _drawAttractMode() {
+  // Advance timer; switch entity when duration expires
+  _attractTimer++;
+  if (_attractTimer >= ATTRACT_DURATION) {
+    _attractTimer = 0;
+    _attractIdx = (_attractIdx + 1) % _ATTRACT_ITEMS.length;
+    _attractEntity = null;
+  }
+
+  const item = _ATTRACT_ITEMS[_attractIdx];
+  const cx = 400;
+  const cy = 302;
+
+  // Instantiate entity on first frame of this slot
+  if (_attractEntity === null) {
+    _attractEntity = item.create(cx, cy);
+  }
+
+  // Per-frame animation increments
+  const key = item.key;
+  if (key === 'boss')
+    _attractEntity._glowPhase = (_attractEntity._glowPhase + 0.05) % (Math.PI * 2);
+  if (key === 'turret') _attractEntity.angle += 0.012;
+  if (key === 'enemy' || key === 'scout' || key === 'heavy') _attractEntity.angle += 0.008;
+
+  // Panel geometry
+  const px = 240;
+  const py = 240;
+  const pw = 320;
+  const ph = 190;
 
   push();
-  stroke(CLR_OBSTACLE);
-  strokeWeight(1.5);
+
+  // Black background rect
+  noStroke();
+  fill(0);
+  rect(px, py, pw, ph);
+
+  // Dim green border
   noFill();
-  // Right pillar
-  translate(VIEWPORT_W - 120, VIEWPORT_H * 0.22);
-  rect(-20, -20, 40, 40);
-  rect(-10, -10, 20, 20);
-  line(-20, -20, -10, -10);
-  line(20, -20, 10, -10);
-  line(-20, 20, -10, 10);
-  line(20, 20, 10, 10);
+  stroke('#224422');
+  strokeWeight(1);
+  rect(px, py, pw, ph);
+
+  // Clip to panel so large entities don't overflow
+  drawingContext.save();
+  drawingContext.beginPath();
+  drawingContext.rect(px + 1, py + 1, pw - 2, ph - 2);
+  drawingContext.clip();
+
+  // Draw entity at panel centre
+  _attractEntity.draw();
+
+  drawingContext.restore();
+
+  // Entity name
+  noStroke();
+  fill(CLR_PRIMARY);
+  textFont('monospace');
+  textAlign(CENTER, CENTER);
+  textSize(14);
+  text(item.title, cx, 355);
+
+  // Description lines
+  fill('#55AA55');
+  textSize(11);
+  text(item.desc1, cx, 373);
+  text(item.desc2, cx, 388);
+
+  // Progress dots (16 dots, active = CLR_PRIMARY)
+  const dotCount = _ATTRACT_ITEMS.length;
+  const dotSpacing = 14;
+  const dotsW = (dotCount - 1) * dotSpacing;
+  const dotStartX = cx - dotsW / 2;
+  for (let i = 0; i < dotCount; i++) {
+    fill(i === _attractIdx ? CLR_PRIMARY : '#224422');
+    noStroke();
+    ellipse(dotStartX + i * dotSpacing, 408, 5, 5);
+  }
+
   pop();
 }
 

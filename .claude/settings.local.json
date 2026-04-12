@@ -14,7 +14,8 @@
       "Bash(powershell.exe -Command \"Get-Command vp -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source\")",
       "Bash(npm run:*)",
       "Bash(echo \"EXIT:$?\")",
-      "Bash(npx vp:*)"
+      "Bash(npx vp:*)",
+      "Bash(npm test:*)"
     ]
   }
 }

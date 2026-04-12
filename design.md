@@ -728,3 +728,40 @@ Deadzone: 0.2 on both sticks.
 - **Deterministic rock shapes:** rock obstacle vertices are derived from `sin(seed + i * 2.3)` using a position-based seed. No vertex array is stored; the same shape is reproduced every frame.
 - **Crater pre-baking:** crater rim vertices and crack endpoints are computed once in the constructor and stored, avoiding repeated trig calculations in the draw loop.
 - **Firing rates use `millis()`** rather than frame counters, making them frame-rate independent.
+
+---
+
+## Title Screen Attract Mode
+
+The title screen displays an **attract mode panel** in the bottom-centre (`x=[240,560], y=[430,620]`, 320×190 px). It cycles through all 16 game entities, showing each for 5 seconds (300 frames at 60 fps).
+
+### Entities cycled (in order)
+
+Enemy Tank, Scout Tank, Heavy Tank, Boss Tank, Gun Turret, Bunker, Mine, Shield, Rapid Fire, Speed Boost, Ricochet, Nuke, Pyramid, Pillar, Rock Outcrop, Crater.
+
+### Layout
+
+```
+Panel:       x=[240,560], y=[430,620] — black fill, dim green (#224422) border
+Entity:      drawn at (400, 492); clipped to panel bounds via canvas 2D clip()
+Title:       y=545, textSize 14, CLR_PRIMARY, centered
+Description: y=563 and y=578, textSize 11, #55AA55, centered (two lines)
+Progress:    16 dots at y=598, 14 px spacing; active dot = CLR_PRIMARY, others = #224422
+```
+
+### Animation
+
+| Entity type           | Per-frame update                            |
+| --------------------- | ------------------------------------------- |
+| Enemy / Scout / Heavy | `angle += 0.008` (slow spin)                |
+| Boss                  | `_glowPhase += 0.05` (pulsing glow)         |
+| Turret                | `angle += 0.012` (rotating barrel)          |
+| Mine / PowerUp        | Self-animating via `frameCount` in `draw()` |
+| Obstacles / Crater    | Static                                      |
+
+### State variables (`game.js`)
+
+- `_attractIdx` — index into `_ATTRACT_ITEMS` (0–15)
+- `_attractTimer` — frames elapsed on current item; resets to 0 each slot
+- `_attractEntity` — live dummy entity instance; nulled on slot change
+- `ATTRACT_DURATION = 300` — frames per entity (5 s at 60 fps)
