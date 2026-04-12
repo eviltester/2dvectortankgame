@@ -111,6 +111,7 @@ let craters = [];
 let particles = [];
 let wave = 1;
 let gameState = STATE_TITLE;
+let _waveConfig = { enemyBulletsDestroyScenery: false };
 let waveClearTimer = 0;
 let deadTimer = 0;
 
@@ -438,7 +439,7 @@ function drawControls() {
     text('SHIFT + A / D      ROTATE TURRET', cx, y0 + dy * 3);
     text('SHIFT+W x2         RESET TURRET TO FRONT', cx, y0 + dy * 4);
     text('SPACE              FIRE', cx, y0 + dy * 5);
-    text('GAMEPAD: LS HULL  RSX TURRET  RS-UP RESET  A/RT/RB FIRE', cx, y0 + dy * 6);
+    text('GAMEPAD: LS HULL  RSX TURRET  LT RESET  RT/RB FIRE', cx, y0 + dy * 6);
   }
 
   fill('#55AA55');
@@ -1013,16 +1014,27 @@ function handleCollisions() {
   // Remove destroyed obstacles so they no longer block movement or bullets.
   obstacles = obstacles.filter((o) => o.alive);
 
-  // 3b. Enemy bullets vs obstacles — bullets die, obstacles are indestructible to enemies
+  // 3b. Enemy bullets vs obstacles — bullets die; obstacles take damage when configured.
   for (const b of enemyBullets) {
     if (!b.alive) continue;
     for (const o of obstacles) {
+      if (!o.alive) continue;
       if (circlesOverlap(b.x, b.y, 4, o.x, o.y, o.radius)) {
         b.alive = false;
         spawnSpark(b.x, b.y);
+        if (_waveConfig.enemyBulletsDestroyScenery) {
+          if (o.hit()) {
+            spawnExplosion(o.x, o.y, CLR_OBSTACLE, 3);
+          } else {
+            sound.obstacleHit();
+          }
+        }
         break;
       }
     }
+  }
+  if (_waveConfig.enemyBulletsDestroyScenery) {
+    obstacles = obstacles.filter((o) => o.alive);
   }
 
   // 4. Player vs obstacles + craters (push apart)
@@ -1547,7 +1559,16 @@ function alertEnemiesInSection(x, y) {
 // ═══════════════════════════════════════════════════════════════════════════
 // WAVE / ENEMY SPAWNING
 // ═══════════════════════════════════════════════════════════════════════════
+function _getWaveConfig(waveNum) {
+  // Per-wave feature flags. Add wave-specific overrides here as needed.
+  void waveNum; // reserved for future per-wave overrides
+  return {
+    enemyBulletsDestroyScenery: true,
+  };
+}
+
 function spawnWave(waveNum) {
+  _waveConfig = _getWaveConfig(waveNum);
   const count = WAVE_BASE_ENEMIES + (waveNum - 1) * WAVE_ENEMY_INCREMENT;
   enemies = [];
   craters = [];
@@ -1762,7 +1783,7 @@ function pollGamepad() {
     // Turret: right stick X (standard) or face buttons 3/1 (generic controller)
     if (rx < -DEADZONE || !!gp.buttons[3]?.pressed) keys.turretLeft = true;
     if (rx > DEADZONE || !!gp.buttons[1]?.pressed) keys.turretRight = true;
-    if (!!gp.buttons[6]?.pressed) keys.turretReset = true; // left trigger
+    if (gp.buttons[6]?.pressed) keys.turretReset = true; // left trigger
   } else {
     // Fixed mode — right stick also drives hull (original behaviour)
     if (ax < -DEADZONE || rx < -DEADZONE || !!gp.buttons[14]?.pressed) keys.left = true;
@@ -1811,10 +1832,14 @@ function pollGamepad() {
   const stickRight = ax > DEADZONE;
 
   if (gameState === STATE_TITLE) {
-    if ((dpadUp && !_prevDpadUp) || (stickUp && !_prevStickUp))
+    if ((dpadUp && !_prevDpadUp) || (stickUp && !_prevStickUp)) {
       _titleCursor = (_titleCursor - 1 + 4) % 4;
-    if ((dpadDown && !_prevDpadDown) || (stickDown && !_prevStickDown))
+      sound.menuMove();
+    }
+    if ((dpadDown && !_prevDpadDown) || (stickDown && !_prevStickDown)) {
       _titleCursor = (_titleCursor + 1) % 4;
+      sound.menuMove();
+    }
     if ((dpadLeft && !_prevDpadLeft) || (stickLeft && !_prevStickLeft)) _titleAdjust(-1);
     if ((dpadRight && !_prevDpadRight) || (stickRight && !_prevStickRight)) _titleAdjust(+1);
   }
@@ -1822,10 +1847,12 @@ function pollGamepad() {
     if ((dpadUp && !_prevDpadUp) || (stickUp && !_prevStickUp)) {
       _controlCursor = (_controlCursor - 1 + 2) % 2;
       controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
+      sound.menuMove();
     }
     if ((dpadDown && !_prevDpadDown) || (stickDown && !_prevStickDown)) {
       _controlCursor = (_controlCursor + 1) % 2;
       controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
+      sound.menuMove();
     }
   }
   _prevDpadUp = dpadUp;
@@ -1837,14 +1864,6 @@ function pollGamepad() {
   _prevStickLeft = stickLeft;
   _prevStickRight = stickRight;
   _prevGamepadFire = fireNow;
-
-  // Diagnostic: log all axes once per second to help identify controller mapping
-  if (typeof frameCount !== 'undefined' && frameCount % 60 === 0) {
-    const axesStr = Array.from(gp.axes)
-      .map((v, i) => `[${i}]${v.toFixed(2)}`)
-      .join(' ');
-    console.log(`Gamepad axes: ${axesStr} | rx=${rx.toFixed(2)} ry=${ry.toFixed(2)}`);
-  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1871,16 +1890,28 @@ function keyPressed() {
 
   // Title screen — cycle main menu cursor and adjust wave
   if (gameState === STATE_TITLE) {
-    if (keyCode === UP_ARROW || keyCode === 87) _titleCursor = (_titleCursor - 1 + 4) % 4;
-    if (keyCode === DOWN_ARROW || keyCode === 83) _titleCursor = (_titleCursor + 1) % 4;
+    if (keyCode === UP_ARROW || keyCode === 87) {
+      _titleCursor = (_titleCursor - 1 + 4) % 4;
+      sound.menuMove();
+    }
+    if (keyCode === DOWN_ARROW || keyCode === 83) {
+      _titleCursor = (_titleCursor + 1) % 4;
+      sound.menuMove();
+    }
     if (keyCode === LEFT_ARROW) _titleAdjust(-1);
     if (keyCode === RIGHT_ARROW) _titleAdjust(+1);
   }
 
   // Controls screen — cycle option cursor and update mode immediately
   if (gameState === STATE_CONTROLS) {
-    if (keyCode === UP_ARROW || keyCode === 87) _controlCursor = (_controlCursor - 1 + 2) % 2;
-    if (keyCode === DOWN_ARROW || keyCode === 83) _controlCursor = (_controlCursor + 1) % 2;
+    if (keyCode === UP_ARROW || keyCode === 87) {
+      _controlCursor = (_controlCursor - 1 + 2) % 2;
+      sound.menuMove();
+    }
+    if (keyCode === DOWN_ARROW || keyCode === 83) {
+      _controlCursor = (_controlCursor + 1) % 2;
+      sound.menuMove();
+    }
     controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
   }
 

@@ -322,6 +322,26 @@ export function powerupWarning() {
 }
 
 /**
+ * Menu cursor moved — short sine blip.
+ */
+export function menuMove() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(660, now);
+  osc.frequency.exponentialRampToValueAtTime(440, now + 0.07);
+  gain.gain.setValueAtTime(0.12, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.07);
+}
+
+/**
  * Wave cleared — short ascending fanfare.
  */
 export function waveClear() {

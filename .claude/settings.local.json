@@ -13,7 +13,8 @@
       "Read(//c/Users/mr_ri/.local/bin//**)",
       "Bash(powershell.exe -Command \"Get-Command vp -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source\")",
       "Bash(npm run:*)",
-      "Bash(echo \"EXIT:$?\")"
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(npx vp:*)"
     ]
   }
 }

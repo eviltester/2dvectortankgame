@@ -9,18 +9,16 @@
 
 - [x] fill screen/full screen (scale to screen size)
 
-
 - [x] alert zoom in modes
   - when in alert the enemies know exactly where player is (current)
   - when in alert the enemies know where the player was when the alert was triggered (this should be the default) and then they try and find the player from there (hunting mode), but unless they see the player they don't know where he is, if they don't see the player after some time (like current) then they should give up and go back to patrolling
 
-
-
-- configurable screen sizes 
+- configurable screen sizes
 - zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)
 
 - add animation on screen - tanks moving around in background and turrents and mines, respawn tanks if they die
 - add instructions on screen - show each enemy and feature with explanation in sequences - animate show, reveal for 5 seconds, animate disappear, loop (allow selecting with joypad and left/right to go through or back (instant appear, disappear))
+
 - multiple enemy types
   - [x] tower turrets
   - [x] small fast tanks (scouts)
@@ -43,3 +41,4 @@
 - have fuel depots that can be shot and explode causing damage or can be 'stolen' by standing next to (have a 'fullness' indicator - this also controls explosion strength)
 - have selectable weapons rather than just pickup instant power-ups
 - different game modes - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one
+- cloaked enemies that do not appear on radar

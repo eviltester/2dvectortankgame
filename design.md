@@ -226,7 +226,7 @@ A `MuzzleFlash` particle is pushed into the shared `particles[]` array whenever 
 
 ### Destructible Obstacles
 
-Obstacles take **3 player bullet hits** (`OBSTACLE_HP = 3`) before shattering. Enemy bullets destroy on contact without damaging the obstacle.
+Obstacles take **3 player bullet hits** (`OBSTACLE_HP = 3`) before shattering. Whether enemy bullets also damage obstacles is controlled by the **wave config** (see Wave Configuration below).
 
 | HP remaining | Visual effect                                                      |
 | ------------ | ------------------------------------------------------------------ |
@@ -336,6 +336,16 @@ Enemy score value increases by 50 per wave above wave 3.
 Enemies are distributed across sections at spawn. The spawning loop avoids placing enemies in the player's current section (up to 20 attempts). Each enemy spawns at a random position inside its section with a 120-unit margin from section edges.
 
 **Wave reset:** craters, player bullets, and enemy bullets are cleared. Obstacles persist unchanged.
+
+### Wave Configuration
+
+Each wave is assigned a config object by `_getWaveConfig(waveNum)` and stored in `_waveConfig` at wave start. This allows per-wave feature flags without changing the core game loop.
+
+| Flag                         | Type    | Default | Description                                                                                                                                                |
+| ---------------------------- | ------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enemyBulletsDestroyScenery` | boolean | `true`  | When true, enemy bullets damage and can destroy obstacles (same as player bullets). When false, enemy bullets are stopped by obstacles but deal no damage. |
+
+To add a wave-specific override, add a conditional inside `_getWaveConfig(waveNum)` in `src/game.js`.
 
 ---
 

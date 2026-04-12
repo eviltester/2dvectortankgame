@@ -1738,32 +1738,83 @@ class PowerUp {
   draw() {
     if (!this.alive) return;
     this._phase += 0.06;
-    const pulse = Math.sin(this._phase) * 0.3 + 0.7; // 0.4–1.0
+    const pulse = Math.sin(this._phase) * 0.25 + 0.75; // 0.5–1.0
     const col = this._colour();
     push();
     translate(this.x, this.y);
     noFill();
     stroke(col);
     strokeWeight(1.5);
-    // Outer rotating square
-    rotate(this._phase * 0.4);
-    rect(-this.size * pulse, -this.size * pulse, this.size * 2 * pulse, this.size * 2 * pulse);
-    rotate(-this._phase * 0.8);
-    // Inner diamond
-    beginShape();
-    vertex(0, -this.size * 0.65 * pulse);
-    vertex(this.size * 0.65 * pulse, 0);
-    vertex(0, this.size * 0.65 * pulse);
-    vertex(-this.size * 0.65 * pulse, 0);
-    endShape(CLOSE);
 
-    // Label
-    noStroke();
-    fill(col);
-    textFont('monospace');
-    textSize(9);
-    textAlign(CENTER, CENTER);
-    text(this._label(), 0, 0);
+    // Outer rotating square frame (common to all types)
+    push();
+    rotate(this._phase * 0.4);
+    const fr = this.size * pulse;
+    rect(-fr, -fr, fr * 2, fr * 2);
+    pop();
+
+    // Type-specific inner symbol
+    const s = this.size * 0.62 * pulse;
+    switch (this.type) {
+      case PU_SHIELD: {
+        // Shield: heraldic shield outline (pentagon with pointed base)
+        beginShape();
+        vertex(-s * 0.8, -s);
+        vertex(s * 0.8, -s);
+        vertex(s * 0.8, s * 0.15);
+        vertex(0, s);
+        vertex(-s * 0.8, s * 0.15);
+        endShape(CLOSE);
+        break;
+      }
+      case PU_RAPID: {
+        // Rapid: three horizontal dashes (rapid fire bursts)
+        const hw = s * 0.8;
+        const gap = s * 0.5;
+        line(-hw, -gap, hw, -gap);
+        line(-hw, 0, hw, 0);
+        line(-hw, gap, hw, gap);
+        break;
+      }
+      case PU_SPEED: {
+        // Speed: double forward chevron >>
+        const hw = s * 0.45;
+        line(-hw, -s, 0, 0);
+        line(-hw, s, 0, 0);
+        line(0, -s, hw, 0);
+        line(0, s, hw, 0);
+        break;
+      }
+      case PU_RICOCHET: {
+        // Ricochet: bullet path bouncing off a wall
+        strokeWeight(2);
+        line(-s, -s * 0.9, -s, s * 0.3); // wall
+        strokeWeight(1.5);
+        line(-s, -s * 0.4, s * 0.6, s * 0.8); // incoming
+        line(s * 0.6, s * 0.8, s, -s * 0.6); // outgoing
+        break;
+      }
+      case PU_NUKE: {
+        // Nuke: 8-point explosion starburst
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const inner = s * 0.28;
+          line(Math.cos(a) * inner, Math.sin(a) * inner, Math.cos(a) * s, Math.sin(a) * s);
+        }
+        strokeWeight(3);
+        point(0, 0);
+        break;
+      }
+      default: {
+        // Fallback: diamond
+        beginShape();
+        vertex(0, -s);
+        vertex(s, 0);
+        vertex(0, s);
+        vertex(-s, 0);
+        endShape(CLOSE);
+      }
+    }
     pop();
   }
 }
