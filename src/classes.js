@@ -116,6 +116,10 @@ import {
   HEAVY_ACCEL,
   HEAVY_DECEL,
   OBSTACLE_HP,
+  FUEL_DEPOT_SIZE,
+  FUEL_DEPOT_MAX_FUEL,
+  FUEL_DEPOT_HITS_TO_EXPLODE,
+  CLR_FUEL,
 } from './constants.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1930,6 +1934,104 @@ class Turret {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// FUEL DEPOT  – siphon fuel for score; shoots explode it (larger blast when fuller)
+// ═══════════════════════════════════════════════════════════════════════════
+class FuelDepot {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.radius = FUEL_DEPOT_SIZE;
+    this.size = FUEL_DEPOT_SIZE;
+    this.fuel = FUEL_DEPOT_MAX_FUEL; // 0–100
+    this.alive = true;
+    this._hitFlash = 0;
+    this._hitsRemaining = FUEL_DEPOT_HITS_TO_EXPLODE;
+  }
+
+  // Called by bullet collision. Returns true if depot should explode.
+  hit() {
+    this._hitFlash = 8;
+    this._hitsRemaining--;
+    this.fuel = Math.max(
+      0,
+      (this._hitsRemaining / FUEL_DEPOT_HITS_TO_EXPLODE) * FUEL_DEPOT_MAX_FUEL,
+    );
+    if (this._hitsRemaining <= 0) {
+      this.alive = false;
+      return true;
+    }
+    return false;
+  }
+
+  // Drain fuel gradually (siphoning). Returns amount drained this call.
+  drain(amount) {
+    const actual = Math.min(this.fuel, amount);
+    this.fuel -= actual;
+    if (this.fuel <= 0) {
+      this.fuel = 0;
+      this.alive = false; // depot emptied — collapses silently
+    }
+    return actual;
+  }
+
+  draw() {
+    if (!this.alive) return;
+    push();
+    translate(this.x, this.y);
+
+    const fuelFrac = this.fuel / FUEL_DEPOT_MAX_FUEL;
+    // Color shifts orange→red as fuel is depleted
+    const col = this._hitFlash > 0 ? '#FFFFFF' : CLR_FUEL;
+    if (this._hitFlash > 0) this._hitFlash--;
+
+    stroke(col);
+    strokeWeight(1.5);
+    noFill();
+
+    // Main drum body (rounded rectangle approximated with rect)
+    const w = this.size * 1.4;
+    const h = this.size * 1.8;
+    rect(-w / 2, -h / 2, w, h, 4);
+
+    // Horizontal banding lines (fuel drum style)
+    const bands = 3;
+    for (let i = 1; i < bands; i++) {
+      const by = -h / 2 + (h / bands) * i;
+      line(-w / 2 + 2, by, w / 2 - 2, by);
+    }
+
+    // Filler cap on top
+    strokeWeight(1);
+    rect(-4, -h / 2 - 6, 8, 6);
+
+    // Fuel level gauge — vertical bar on right side
+    const gaugeH = h * 0.7;
+    const gaugeX = w / 2 + 5;
+    const gaugeY = gaugeH / 2;
+    strokeWeight(1);
+    // Background bar
+    stroke('#333300');
+    line(gaugeX, -gaugeY, gaugeX, gaugeY);
+    // Fill bar (green→orange→red)
+    const fillH = gaugeH * fuelFrac;
+    if (fuelFrac > 0.5) stroke('#00CC00');
+    else if (fuelFrac > 0.25) stroke(CLR_FUEL);
+    else stroke('#FF2200');
+    line(gaugeX, gaugeY, gaugeX, gaugeY - fillH);
+
+    // Tick marks on gauge
+    stroke('#444400');
+    strokeWeight(0.5);
+    for (let i = 1; i < 4; i++) {
+      const ty = gaugeY - gaugeH * (i / 4);
+      line(gaugeX - 2, ty, gaugeX + 2, ty);
+    }
+
+    pop();
+  }
+}
+
 export {
   Camera,
   Tank,
@@ -1950,4 +2052,5 @@ export {
   HUD,
   Mine,
   Shockwave,
+  FuelDepot,
 };

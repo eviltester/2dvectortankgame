@@ -193,6 +193,18 @@ export const HEAVY_MOVE_MODE = MOVE_MODE_SMOOTHED;
 export const HEAVY_ACCEL = 0.09; // lumbers into motion
 export const HEAVY_DECEL = 0.12; // and slows down gradually
 
+// ── Fuel Depots ───────────────────────────────────────────────────────────────
+export const FUEL_DEPOT_COUNT = 4; // placed per game
+export const FUEL_DEPOT_SIZE = 22; // collision radius
+export const FUEL_DEPOT_SIPHON_R = 60; // proximity range to start siphoning
+export const FUEL_DEPOT_SIPHON_RATE = 8; // fuel units drained per second
+export const FUEL_DEPOT_SCORE_PER_UNIT = 2; // score gained per fuel unit siphoned
+export const FUEL_DEPOT_MAX_FUEL = 100; // starting fuel level
+export const FUEL_DEPOT_BLAST_MIN_R = 40; // blast radius when empty
+export const FUEL_DEPOT_BLAST_MAX_R = 160; // blast radius when full
+export const FUEL_DEPOT_HITS_TO_EXPLODE = 4; // shots needed to trigger explosion
+export const CLR_FUEL = '#FF8800'; // orange
+
 // ── Mines ─────────────────────────────────────────────────────────────────────
 export const MINE_COUNT = 10;
 export const MINE_SIZE = 8; // radius used for contact + drawing

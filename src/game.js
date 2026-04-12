@@ -53,6 +53,13 @@ import {
   PU_DURATION_SPEED,
   PU_DURATION_RICOCHET,
   PU_COUNT,
+  FUEL_DEPOT_COUNT,
+  FUEL_DEPOT_SIPHON_R,
+  FUEL_DEPOT_SIPHON_RATE,
+  FUEL_DEPOT_SCORE_PER_UNIT,
+  FUEL_DEPOT_MAX_FUEL,
+  FUEL_DEPOT_BLAST_MIN_R,
+  FUEL_DEPOT_BLAST_MAX_R,
 } from './constants.js';
 import {
   Camera,
@@ -72,6 +79,7 @@ import {
   Mine,
   Shockwave,
   MuzzleFlash,
+  FuelDepot,
 } from './classes.js';
 import {
   circlesOverlap,
@@ -108,6 +116,7 @@ let obstacles = [];
 let bunkers = [];
 let mines = [];
 let craters = [];
+let fuelDepots = [];
 let particles = [];
 let wave = 1;
 let gameState = STATE_TITLE;
@@ -139,6 +148,7 @@ let _prevGamepadFire = false;
 // Rate-limit mine proximity beep (ms timestamp of last beep)
 let _lastMineBeepMs = 0;
 let _lastPowerupBeepMs = 0;
+let _lastSiphonBeepMs = 0;
 // Cap enemy fire sounds to avoid cacophony when many enemies shoot at once
 let _enemySoundsThisFrame = 0;
 let _prevDpadUp = false;
@@ -642,6 +652,13 @@ const _ATTRACT_ITEMS = [
     desc2: 'Does not block bullets.',
     create: (cx, cy) => new Crater(cx, cy),
   },
+  {
+    key: 'fueldepot',
+    title: 'FUEL DEPOT',
+    desc1: 'Stand next to it to siphon fuel for score.',
+    desc2: 'Shoot it to explode — bigger blast when full.',
+    create: (cx, cy) => new FuelDepot(cx, cy),
+  },
 ];
 
 function _drawAttractMode() {
@@ -821,6 +838,11 @@ function drawPlaying() {
   // Mines (frustum culled)
   for (const mine of mines) {
     if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
+  }
+
+  // Fuel depots (frustum culled)
+  for (const depot of fuelDepots) {
+    if (depot.alive && camera.isVisible(depot.x, depot.y, depot.size * 3)) depot.draw();
   }
 
   // Turrets
@@ -1407,6 +1429,72 @@ function handleCollisions() {
     }
   }
 
+  // 11c. Fuel depots — bullets damage, player proximity siphons fuel
+  for (const depot of fuelDepots) {
+    if (!depot.alive) continue;
+
+    // Player and enemy bullets hit depot
+    for (const b of [...playerBullets, ...enemyBullets]) {
+      if (!b.alive) continue;
+      if (circlesOverlap(b.x, b.y, 4, depot.x, depot.y, depot.radius)) {
+        b.alive = false;
+        spawnSpark(b.x, b.y);
+        const explodes = depot.hit();
+        if (explodes) {
+          const blastR =
+            FUEL_DEPOT_BLAST_MIN_R +
+            (depot.fuel / FUEL_DEPOT_MAX_FUEL) * (FUEL_DEPOT_BLAST_MAX_R - FUEL_DEPOT_BLAST_MIN_R);
+          spawnExplosion(depot.x, depot.y, '#FF8800', 18);
+          sound.explosion(true);
+          // Damage player if in blast
+          if (player.alive && (player.x - depot.x) ** 2 + (player.y - depot.y) ** 2 < blastR ** 2) {
+            if (pu.shield) {
+              pu.shield = false;
+              spawnSpark(player.x, player.y);
+            } else {
+              const killed = player.hit();
+              if (killed) {
+                spawnExplosion(player.x, player.y, CLR_PRIMARY, 7);
+                deadTimer = millis() + 2000;
+                gameState = player.lives > 0 ? STATE_DEAD : triggerGameOver();
+              }
+            }
+          }
+          // Damage enemies in blast
+          for (const e of enemies) {
+            if (!e.alive) continue;
+            if ((e.x - depot.x) ** 2 + (e.y - depot.y) ** 2 < blastR ** 2) {
+              e.alive = false;
+              player.score += e.value;
+              spawnExplosion(e.x, e.y, CLR_ENEMY);
+            }
+          }
+        }
+        break;
+      }
+    }
+
+    if (!depot.alive) continue;
+
+    // Player proximity → siphon fuel gradually
+    if (player.alive) {
+      const dx = player.x - depot.x;
+      const dy = player.y - depot.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < FUEL_DEPOT_SIPHON_R) {
+        const drainPerFrame = FUEL_DEPOT_SIPHON_RATE / 60;
+        const drained = depot.drain(drainPerFrame);
+        player.score += Math.floor(drained * FUEL_DEPOT_SCORE_PER_UNIT);
+        // Burbling siphon sound every ~200ms
+        if (drained > 0 && millis() - _lastSiphonBeepMs > 200) {
+          sound.fuelSiphon();
+          _lastSiphonBeepMs = millis();
+        }
+      }
+    }
+  }
+  fuelDepots = fuelDepots.filter((d) => d.alive);
+
   // 11b. Ricochet — bounce player bullets off obstacles once; also damages obstacle
   if (puActive(PU_RICOCHET)) {
     for (const b of playerBullets) {
@@ -1924,6 +2012,36 @@ function generateMines() {
   return arr;
 }
 
+function generateFuelDepots() {
+  const arr = [];
+  const margin = OBSTACLE_SPAWN_MARGIN + 100;
+  let attempts = 0;
+  while (arr.length < FUEL_DEPOT_COUNT && attempts < FUEL_DEPOT_COUNT * 30) {
+    attempts++;
+    const x = random(margin, WORLD_W - margin);
+    const y = random(margin, WORLD_H - margin);
+
+    // Keep clear of player start
+    const dxC = x - WORLD_W / 2;
+    const dyC = y - WORLD_H / 2;
+    if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
+
+    // Keep clear of bunkers
+    if (isNearAnyCircle(x, y, bunkers, 150)) continue;
+
+    // Keep clear of existing obstacles
+    const tooClose = obstacles.some((o) => {
+      const dx = x - o.x;
+      const dy = y - o.y;
+      return dx * dx + dy * dy < (OBSTACLE_MAX_SIZE * 3) ** 2;
+    });
+    if (tooClose) continue;
+
+    arr.push(new FuelDepot(x, y));
+  }
+  return arr;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // GAME OVER TRIGGER  – saves score and returns STATE_GAMEOVER
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1950,6 +2068,7 @@ function initGame(startWave = 1) {
   obstacles = generateObstacles();
   turrets = generateTurrets(); // called after obstacles so placement can avoid them
   mines = generateMines(); // called after obstacles so placement can avoid them
+  fuelDepots = generateFuelDepots(); // placed after obstacles
   camera.follow(player.x, player.y);
   spawnWave(wave);
   gameState = STATE_PLAYING;

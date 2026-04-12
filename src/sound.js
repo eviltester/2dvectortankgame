@@ -376,6 +376,39 @@ export function menuMove() {
 }
 
 /**
+ * Fuel being siphoned — burbling low gurgle. Rate-limit calls in game code.
+ */
+export function fuelSiphon() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  // Two alternating low tones that wobble like liquid moving through a pipe
+  const freqs = [55, 70];
+  for (let i = 0; i < freqs.length; i++) {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    const t = now + i * 0.04;
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freqs[i], t);
+    osc.frequency.exponentialRampToValueAtTime(freqs[i] * 1.4, t + 0.07);
+    osc.frequency.exponentialRampToValueAtTime(freqs[i], t + 0.14);
+    filter.type = 'bandpass';
+    filter.frequency.value = 200;
+    filter.Q.value = 1.5;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.18, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.22);
+  }
+}
+
+/**
  * Wave cleared — short ascending fanfare.
  */
 export function waveClear() {

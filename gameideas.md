@@ -20,7 +20,6 @@
 
 - add animation on screen - tanks moving around in background and turrents and mines, respawn tanks if they die
 
-
 - multiple enemy types
   - [x] tower turrets
   - [x] small fast tanks (scouts)
