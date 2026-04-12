@@ -1759,9 +1759,9 @@ function pollGamepad() {
     if (ax > DEADZONE || !!gp.buttons[15]?.pressed) keys.right = true;
     if (ay < -DEADZONE || !!gp.buttons[12]?.pressed) keys.up = true;
     if (ay > DEADZONE || !!gp.buttons[13]?.pressed) keys.down = true;
-    // Turret: right stick X rotates, left trigger resets
-    if (rx < -DEADZONE) keys.turretLeft = true;
-    if (rx > DEADZONE) keys.turretRight = true;
+    // Turret: right stick X (standard) or face buttons 3/1 (generic controller)
+    if (rx < -DEADZONE || !!gp.buttons[3]?.pressed) keys.turretLeft = true;
+    if (rx > DEADZONE || !!gp.buttons[1]?.pressed) keys.turretRight = true;
     if (!!gp.buttons[6]?.pressed) keys.turretReset = true; // left trigger
   } else {
     // Fixed mode — right stick also drives hull (original behaviour)
@@ -1771,8 +1771,11 @@ function pollGamepad() {
     if (ay > DEADZONE || ry > DEADZONE || !!gp.buttons[13]?.pressed) keys.down = true;
   }
 
-  // Fire: A/Cross (0), right trigger (7), or right bumper (5)
-  const fireNow = !!(gp.buttons[0]?.pressed || gp.buttons[7]?.pressed || gp.buttons[5]?.pressed);
+  // Fire: right trigger (7) or right bumper (5) always; A/Cross (0) only in fixed mode
+  // (in rotating mode button[0] = right stick up on generic controllers)
+  const fireNow =
+    !!(gp.buttons[7]?.pressed || gp.buttons[5]?.pressed) ||
+    (controlMode !== CTRL_ROTATING && !!gp.buttons[0]?.pressed);
   keys.fire = keys.fire || fireNow;
 
   // Start / restart on title and game-over screens (rising edge only)
