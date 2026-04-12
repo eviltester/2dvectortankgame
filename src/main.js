@@ -6,6 +6,7 @@ import {
   keyReleased,
   mousePressed,
   mouseMoved,
+  mouseWheel,
   windowResized,
 } from './game.js';
 
@@ -31,6 +32,7 @@ window.keyPressed = keyPressed;
 window.keyReleased = keyReleased;
 window.mousePressed = mousePressed;
 window.mouseMoved = mouseMoved;
+window.mouseWheel = mouseWheel;
 window.windowResized = windowResized;
 
 // Tear down the previous p5 instance on HMR updates so only one instance

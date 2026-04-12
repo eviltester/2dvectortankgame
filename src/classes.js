@@ -131,6 +131,7 @@ class Camera {
     this.y = WORLD_H / 2;
     this._shakeAmt = 0;
     this._shakeDur = 0;
+    this.zoom = 1.0; // 1.0 = normal; < 1 zoomed out; > 1 zoomed in
   }
 
   follow(tx, ty) {
@@ -156,7 +157,11 @@ class Camera {
       this._shakeDur--;
       this._shakeAmt *= 0.85; // decay each frame
     }
-    translate(VIEWPORT_W / 2 - this.x + ox, VIEWPORT_H / 2 - this.y + oy);
+    // Three-step transform: move to screen centre → apply zoom → shift by world pos.
+    // Shake is applied in screen space (before scale) so its magnitude is consistent.
+    translate(VIEWPORT_W / 2 + ox, VIEWPORT_H / 2 + oy);
+    scale(this.zoom);
+    translate(-this.x, -this.y);
   }
 
   end() {
@@ -165,15 +170,16 @@ class Camera {
 
   worldToScreen(wx, wy) {
     return {
-      sx: wx - this.x + VIEWPORT_W / 2,
-      sy: wy - this.y + VIEWPORT_H / 2,
+      sx: (wx - this.x) * this.zoom + VIEWPORT_W / 2,
+      sy: (wy - this.y) * this.zoom + VIEWPORT_H / 2,
     };
   }
 
   isVisible(wx, wy, radius) {
-    const margin = radius + 50;
-    const sx = wx - this.x + VIEWPORT_W / 2;
-    const sy = wy - this.y + VIEWPORT_H / 2;
+    const sx = (wx - this.x) * this.zoom + VIEWPORT_W / 2;
+    const sy = (wy - this.y) * this.zoom + VIEWPORT_H / 2;
+    // Margin in screen pixels; scale radius so large entities aren't culled early when zoomed in
+    const margin = radius * this.zoom + 50;
     return sx > -margin && sx < VIEWPORT_W + margin && sy > -margin && sy < VIEWPORT_H + margin;
   }
 }

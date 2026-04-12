@@ -161,6 +161,13 @@ let _prevStickDown = false;
 let _prevStickLeft = false;
 let _prevStickRight = false;
 let _shiftWLastMs = 0; // timestamp of last Shift+W press (double-tap turret reset)
+let _prevLB = false; // gamepad left bumper (zoom out)
+let _prevRB = false; // gamepad right bumper (zoom in)
+
+// ── Zoom ──────────────────────────────────────────────────────────────────────
+// Covers the same 0.4–2.0× range as the mouse wheel in discrete steps
+const _ZOOM_LEVELS = [0.4, 0.6, 0.8, 1.0, 1.25, 1.5, 1.75, 2.0];
+let _zoomLevelIdx = 3; // index into _ZOOM_LEVELS; default 1.0×
 
 // ── Cursor hide ───────────────────────────────────────────────────────────────
 let _lastMouseMoveMs = 0;
@@ -934,6 +941,18 @@ function drawPlaying() {
   hud.draw(player, wave, aliveEnemies.length);
   radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots);
 
+  // Zoom indicator — shown only when not at default 1.0×
+  if (Math.abs(camera.zoom - 1.0) > 0.01) {
+    push();
+    noStroke();
+    fill('#55AA55');
+    textFont('monospace');
+    textAlign(LEFT, BOTTOM);
+    textSize(11);
+    text(`ZOOM ${camera.zoom.toFixed(1)}\u00d7`, 8, VIEWPORT_H - 8);
+    pop();
+  }
+
   // Power-up status bar
   _drawPowerupHUD();
 
@@ -1172,10 +1191,13 @@ function drawGroundGrid() {
   stroke(CLR_GRID[0], CLR_GRID[1], CLR_GRID[2]);
   strokeWeight(0.5);
 
-  const startX = Math.floor((camera.x - VIEWPORT_W / 2) / GRID_SIZE) * GRID_SIZE;
-  const startY = Math.floor((camera.y - VIEWPORT_H / 2) / GRID_SIZE) * GRID_SIZE;
-  const endX = startX + VIEWPORT_W + GRID_SIZE * 2;
-  const endY = startY + VIEWPORT_H + GRID_SIZE * 2;
+  // Visible world range grows when zoomed out, shrinks when zoomed in
+  const halfW = VIEWPORT_W / 2 / camera.zoom;
+  const halfH = VIEWPORT_H / 2 / camera.zoom;
+  const startX = Math.floor((camera.x - halfW) / GRID_SIZE) * GRID_SIZE;
+  const startY = Math.floor((camera.y - halfH) / GRID_SIZE) * GRID_SIZE;
+  const endX = startX + halfW * 2 + GRID_SIZE * 2;
+  const endY = startY + halfH * 2 + GRID_SIZE * 2;
 
   for (let gx = startX; gx <= endX; gx += GRID_SIZE) {
     const clampedX = Math.max(0, Math.min(WORLD_W, gx));
@@ -2127,6 +2149,8 @@ function initGame(startWave = 1) {
   mines = generateMines(); // called after obstacles so placement can avoid them
   fuelDepots = generateFuelDepots(); // placed after obstacles
   camera.follow(player.x, player.y);
+  camera.zoom = 1.0;
+  _zoomLevelIdx = 3;
   spawnWave(wave);
   gameState = STATE_PLAYING;
 }
@@ -2176,12 +2200,27 @@ function pollGamepad() {
     if (ay > DEADZONE || ry > DEADZONE || !!gp.buttons[13]?.pressed) keys.down = true;
   }
 
-  // Fire: right trigger (7) or right bumper (5) always; A/Cross (0) only in fixed mode
-  // (in rotating mode button[0] = right stick up on generic controllers)
+  // Fire: right trigger (7) only; A/Cross (0) in fixed mode only.
+  // RB (5) is now used for zoom-in so removed from fire.
   const fireNow =
-    !!(gp.buttons[7]?.pressed || gp.buttons[5]?.pressed) ||
-    (controlMode !== CTRL_ROTATING && !!gp.buttons[0]?.pressed);
+    !!gp.buttons[7]?.pressed || (controlMode !== CTRL_ROTATING && !!gp.buttons[0]?.pressed);
   keys.fire = keys.fire || fireNow;
+
+  // Zoom — LB (4) zooms out, RB (5) zooms in; rising edge; gameplay only
+  const lb = !!gp.buttons[4]?.pressed;
+  const rb = !!gp.buttons[5]?.pressed;
+  if (gameState === STATE_PLAYING) {
+    if (lb && !_prevLB) {
+      _zoomLevelIdx = Math.max(0, _zoomLevelIdx - 1);
+      camera.zoom = _ZOOM_LEVELS[_zoomLevelIdx];
+    }
+    if (rb && !_prevRB) {
+      _zoomLevelIdx = Math.min(_ZOOM_LEVELS.length - 1, _zoomLevelIdx + 1);
+      camera.zoom = _ZOOM_LEVELS[_zoomLevelIdx];
+    }
+  }
+  _prevLB = lb;
+  _prevRB = rb;
 
   // Start / restart on title and game-over screens (rising edge only)
   if (fireNow && !_prevGamepadFire) {
@@ -2379,4 +2418,27 @@ function mouseMoved() {
   _lastMouseMoveMs = millis();
 }
 
-export { setup, draw, keyPressed, keyReleased, mousePressed, mouseMoved, windowResized };
+function mouseWheel(event) {
+  if (gameState === STATE_PLAYING) {
+    const factor = event.delta > 0 ? 0.9 : 1.1;
+    camera.zoom = Math.max(0.4, Math.min(2.0, camera.zoom * factor));
+    // Keep gamepad preset index synced to nearest discrete level
+    _zoomLevelIdx = _ZOOM_LEVELS.reduce(
+      (best, z, i) =>
+        Math.abs(z - camera.zoom) < Math.abs(_ZOOM_LEVELS[best] - camera.zoom) ? i : best,
+      1,
+    );
+  }
+  return false; // prevent page scroll
+}
+
+export {
+  setup,
+  draw,
+  keyPressed,
+  keyReleased,
+  mousePressed,
+  mouseMoved,
+  mouseWheel,
+  windowResized,
+};
