@@ -9,7 +9,8 @@
 
 - [x] fill screen/full screen (scale to screen size)
 
-- [x] add instructions on screen - show each enemy and feature with explanation in sequences - animate show, reveal for 5 seconds, animate disappear, loop (allow selecting with joypad and left/right to go through or back (instant appear, disappear))
+- [x] add instructions on screen - show each enemy and feature with explanation in sequences - animate show, reveal for 5 seconds, animate disappear, loop
+- [x] attrack screen control (allow selecting with joypad and left/right to go through or back (instant appear, disappear))
 
 - [x] alert zoom in modes
   - when in alert the enemies know exactly where player is (current)

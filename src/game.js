@@ -139,7 +139,8 @@ const keys = {
 const CTRL_FIXED = 'fixed';
 const CTRL_ROTATING = 'rotating';
 let controlMode = CTRL_ROTATING; // active scheme; set from controls screen
-let _titleCursor = 0; // 0 = START GAME, 1 = START ON WAVE, 2 = CONTROL MODE, 3 = FULL SCREEN
+// -1 = ATTRACT PANEL, 0 = START GAME, 1 = START ON WAVE, 2 = CONTROL MODE, 3 = FULL SCREEN
+let _titleCursor = 0;
 let _controlCursor = 1; // 0 = FIXED TURRET, 1 = ROTATING TURRET (controls screen)
 let _startWave = 1; // wave number selected on title screen (1–10)
 
@@ -266,6 +267,40 @@ function _toggleFullscreen() {
 function _titleAdjust(dir) {
   if (_titleCursor === 1) _startWave = Math.max(1, Math.min(10, _startWave + dir));
   if (_titleCursor === 3) _setFullscreen(dir > 0);
+}
+
+// Title screen navigation helpers — handle 5-position cycle: -1 (attract), 0–3 (menu)
+function _titleNavUp() {
+  if (_titleCursor === 0) _titleCursor = -1;
+  else if (_titleCursor === -1) _titleCursor = 3;
+  else _titleCursor--;
+  sound.menuMove();
+}
+function _titleNavDown() {
+  if (_titleCursor === 3) _titleCursor = -1;
+  else if (_titleCursor === -1) _titleCursor = 0;
+  else _titleCursor++;
+  sound.menuMove();
+}
+function _titleNavLeft() {
+  if (_titleCursor === -1) {
+    _attractIdx = (_attractIdx - 1 + _ATTRACT_ITEMS.length) % _ATTRACT_ITEMS.length;
+    _attractTimer = 0;
+    _attractEntity = null;
+    sound.menuMove();
+  } else {
+    _titleAdjust(-1);
+  }
+}
+function _titleNavRight() {
+  if (_titleCursor === -1) {
+    _attractIdx = (_attractIdx + 1) % _ATTRACT_ITEMS.length;
+    _attractTimer = 0;
+    _attractEntity = null;
+    sound.menuMove();
+  } else {
+    _titleAdjust(+1);
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -662,12 +697,16 @@ const _ATTRACT_ITEMS = [
 ];
 
 function _drawAttractMode() {
-  // Advance timer; switch entity when duration expires
-  _attractTimer++;
-  if (_attractTimer >= ATTRACT_DURATION) {
-    _attractTimer = 0;
-    _attractIdx = (_attractIdx + 1) % _ATTRACT_ITEMS.length;
-    _attractEntity = null;
+  const isSelected = _titleCursor === -1;
+
+  // Auto-advance only when not manually controlled
+  if (!isSelected) {
+    _attractTimer++;
+    if (_attractTimer >= ATTRACT_DURATION) {
+      _attractTimer = 0;
+      _attractIdx = (_attractIdx + 1) % _ATTRACT_ITEMS.length;
+      _attractEntity = null;
+    }
   }
 
   const item = _ATTRACT_ITEMS[_attractIdx];
@@ -700,11 +739,21 @@ function _drawAttractMode() {
   fill(0);
   rect(px, py, pw, ph);
 
-  // Dim green border
+  // Border — bright when selected, dim otherwise
   noFill();
-  stroke('#224422');
-  strokeWeight(1);
+  stroke(isSelected ? CLR_PRIMARY : '#224422');
+  strokeWeight(isSelected ? 1.5 : 1);
   rect(px, py, pw, ph);
+
+  // Selection arrow on left edge (mirrors menu item style)
+  if (isSelected) {
+    noStroke();
+    fill(CLR_PRIMARY);
+    textFont('monospace');
+    textAlign(RIGHT, CENTER);
+    textSize(21);
+    text('>', px - 6, py + ph / 2);
+  }
 
   // Clip to panel so large entities don't overflow
   drawingContext.save();
@@ -731,15 +780,23 @@ function _drawAttractMode() {
   text(item.desc1, cx, 373);
   text(item.desc2, cx, 388);
 
-  // Progress dots (16 dots, active = CLR_PRIMARY)
+  // Progress dots — active dot always bright; selected state makes others slightly brighter
   const dotCount = _ATTRACT_ITEMS.length;
   const dotSpacing = 14;
   const dotsW = (dotCount - 1) * dotSpacing;
   const dotStartX = cx - dotsW / 2;
   for (let i = 0; i < dotCount; i++) {
-    fill(i === _attractIdx ? CLR_PRIMARY : '#224422');
+    fill(i === _attractIdx ? CLR_PRIMARY : isSelected ? '#336633' : '#224422');
     noStroke();
     ellipse(dotStartX + i * dotSpacing, 408, 5, 5);
+  }
+
+  // Navigation hint when selected
+  if (isSelected) {
+    fill('#55AA55');
+    textSize(11);
+    textAlign(CENTER, CENTER);
+    text('\u25c4 \u25ba  BROWSE   UP/DOWN SELECT', cx, 422);
   }
 
   pop();
@@ -2129,7 +2186,9 @@ function pollGamepad() {
   // Start / restart on title and game-over screens (rising edge only)
   if (fireNow && !_prevGamepadFire) {
     if (gameState === STATE_TITLE) {
-      if (_titleCursor === 0) {
+      if (_titleCursor === -1) {
+        _titleNavRight();
+      } else if (_titleCursor === 0) {
         initGame(1);
       } else if (_titleCursor === 1) {
         initGame(_startWave);
@@ -2159,16 +2218,10 @@ function pollGamepad() {
   const stickRight = ax > DEADZONE;
 
   if (gameState === STATE_TITLE) {
-    if ((dpadUp && !_prevDpadUp) || (stickUp && !_prevStickUp)) {
-      _titleCursor = (_titleCursor - 1 + 4) % 4;
-      sound.menuMove();
-    }
-    if ((dpadDown && !_prevDpadDown) || (stickDown && !_prevStickDown)) {
-      _titleCursor = (_titleCursor + 1) % 4;
-      sound.menuMove();
-    }
-    if ((dpadLeft && !_prevDpadLeft) || (stickLeft && !_prevStickLeft)) _titleAdjust(-1);
-    if ((dpadRight && !_prevDpadRight) || (stickRight && !_prevStickRight)) _titleAdjust(+1);
+    if ((dpadUp && !_prevDpadUp) || (stickUp && !_prevStickUp)) _titleNavUp();
+    if ((dpadDown && !_prevDpadDown) || (stickDown && !_prevStickDown)) _titleNavDown();
+    if ((dpadLeft && !_prevDpadLeft) || (stickLeft && !_prevStickLeft)) _titleNavLeft();
+    if ((dpadRight && !_prevDpadRight) || (stickRight && !_prevStickRight)) _titleNavRight();
   }
   if (gameState === STATE_CONTROLS) {
     if ((dpadUp && !_prevDpadUp) || (stickUp && !_prevStickUp)) {
@@ -2217,16 +2270,10 @@ function keyPressed() {
 
   // Title screen — cycle main menu cursor and adjust wave
   if (gameState === STATE_TITLE) {
-    if (keyCode === UP_ARROW || keyCode === 87) {
-      _titleCursor = (_titleCursor - 1 + 4) % 4;
-      sound.menuMove();
-    }
-    if (keyCode === DOWN_ARROW || keyCode === 83) {
-      _titleCursor = (_titleCursor + 1) % 4;
-      sound.menuMove();
-    }
-    if (keyCode === LEFT_ARROW) _titleAdjust(-1);
-    if (keyCode === RIGHT_ARROW) _titleAdjust(+1);
+    if (keyCode === UP_ARROW || keyCode === 87) _titleNavUp();
+    if (keyCode === DOWN_ARROW || keyCode === 83) _titleNavDown();
+    if (keyCode === LEFT_ARROW) _titleNavLeft();
+    if (keyCode === RIGHT_ARROW) _titleNavRight();
   }
 
   // Controls screen — cycle option cursor and update mode immediately
@@ -2245,7 +2292,10 @@ function keyPressed() {
   // Space / fire — context-sensitive action
   if (key === ' ') {
     if (gameState === STATE_TITLE) {
-      if (_titleCursor === 0) {
+      if (_titleCursor === -1) {
+        // attract panel selected — space browses to next item
+        _titleNavRight();
+      } else if (_titleCursor === 0) {
         initGame(1);
       } else if (_titleCursor === 1) {
         initGame(_startWave);
