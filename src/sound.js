@@ -3,6 +3,7 @@
 // Call resume() once on the first user gesture to unlock the AudioContext.
 
 let _ctx = null;
+let _unlocked = false; // true once the context has been confirmed running
 
 function _getCtx() {
   if (!_ctx) _ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -12,14 +13,47 @@ function _getCtx() {
 /** Call on first keypress/click to unlock audio in the browser. */
 export function resume() {
   const ctx = _getCtx();
-  if (ctx.state !== 'running') ctx.resume();
+  if (ctx.state !== 'running') {
+    ctx.resume().then(() => {
+      _unlocked = true;
+    });
+  } else {
+    _unlocked = true;
+  }
 }
+
+/**
+ * Re-resume the AudioContext if it already exists and was suspended
+ * (e.g. after tab backgrounding). Safe to call without a user gesture
+ * because it never creates a new context.
+ */
+export function resumeIfExists() {
+  if (!_ctx || _ctx.state === 'running') return;
+  _ctx.resume().then(() => {
+    _unlocked = true;
+  });
+}
+
+// Re-resume automatically if the browser suspends the context (e.g. tab backgrounded).
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && _ctx && _ctx.state === 'suspended') {
+    _ctx.resume().then(() => {
+      _unlocked = true;
+    });
+  }
+});
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function _running() {
   if (!_ctx) return false; // context not yet created — no gesture yet
-  return _ctx.state === 'running';
+  if (_unlocked && _ctx.state === 'suspended') {
+    // Context was suspended mid-session (tab focus lost); attempt recovery.
+    _ctx.resume().then(() => {
+      _unlocked = true;
+    });
+  }
+  return _unlocked && _ctx.state === 'running';
 }
 
 /** Fill a mono buffer with white noise. */

@@ -151,6 +151,10 @@ let _prevStickLeft = false;
 let _prevStickRight = false;
 let _shiftWLastMs = 0; // timestamp of last Shift+W press (double-tap turret reset)
 
+// ── Cursor hide ───────────────────────────────────────────────────────────────
+let _lastMouseMoveMs = 0;
+const CURSOR_HIDE_DELAY_MS = 3000; // hide after 3s of no movement on menus
+
 // ── Attract mode ──────────────────────────────────────────────────────────────
 let _attractIdx = 0;
 let _attractTimer = 0; // frames elapsed on current item
@@ -276,6 +280,13 @@ function setup() {
 // ═══════════════════════════════════════════════════════════════════════════
 function draw() {
   background(CLR_BG);
+
+  // Hide cursor during gameplay always; hide on menus after 3s of no movement
+  if (gameState === STATE_PLAYING || millis() - _lastMouseMoveMs > CURSOR_HIDE_DELAY_MS) {
+    noCursor();
+  } else {
+    cursor();
+  }
 
   // Rebuild movement keys fresh every frame from p5's internal key map.
   // This avoids stuck-key bugs caused by keyReleased not firing reliably in
@@ -1959,6 +1970,11 @@ function pollGamepad() {
   }
   if (!gp) return;
 
+  // If the AudioContext was suspended (e.g. tab backgrounded), try to recover.
+  // Uses resumeIfExists() which never creates a new context — only resumes one
+  // that was already unlocked by a prior keyboard/mouse gesture.
+  sound.resumeIfExists();
+
   const DEADZONE = 0.2;
   const ax = gp.axes[0] ?? 0; // left stick horizontal
   const ay = gp.axes[1] ?? 0; // left stick vertical
@@ -2190,4 +2206,8 @@ function mousePressed() {
   }
 }
 
-export { setup, draw, keyPressed, keyReleased, mousePressed, windowResized };
+function mouseMoved() {
+  _lastMouseMoveMs = millis();
+}
+
+export { setup, draw, keyPressed, keyReleased, mousePressed, mouseMoved, windowResized };
