@@ -23,15 +23,24 @@ export function resume() {
 }
 
 /**
- * Re-resume the AudioContext if it already exists and was suspended
- * (e.g. after tab backgrounding). Safe to call without a user gesture
- * because it never creates a new context.
+ * Called every frame from the gamepad poller.
+ * Uses navigator.userActivation.hasBeenActive — set by ANY prior user gesture,
+ * including clicking the browser window to focus it — to decide whether it is
+ * safe to create and resume the AudioContext without a direct keyboard/mouse
+ * event in the call stack.  Falls back to resuming an already-existing context
+ * when activation state is unavailable (older browsers).
  */
-export function resumeIfExists() {
-  if (!_ctx || _ctx.state === 'running') return;
-  _ctx.resume().then(() => {
-    _unlocked = true;
-  });
+export function resumeFromGamepad() {
+  const hasActivation = navigator.userActivation?.hasBeenActive ?? false;
+  if (hasActivation) {
+    // Safe to create + resume; works because the page has prior activation.
+    resume();
+  } else if (_ctx && _ctx.state === 'suspended') {
+    // Context exists but suspended (tab background etc.) — try recovery.
+    _ctx.resume().then(() => {
+      _unlocked = true;
+    });
+  }
 }
 
 // Re-resume automatically if the browser suspends the context (e.g. tab backgrounded).

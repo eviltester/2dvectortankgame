@@ -2089,10 +2089,10 @@ function pollGamepad() {
   }
   if (!gp) return;
 
-  // If the AudioContext was suspended (e.g. tab backgrounded), try to recover.
-  // Uses resumeIfExists() which never creates a new context — only resumes one
-  // that was already unlocked by a prior keyboard/mouse gesture.
-  sound.resumeIfExists();
+  // Unlock / recover audio for gamepad-only players. Uses userActivation to
+  // detect prior page focus so the context can be created safely without a
+  // keyboard or mouse event in the call stack.
+  sound.resumeFromGamepad();
 
   const DEADZONE = 0.2;
   const ax = gp.axes[0] ?? 0; // left stick horizontal
