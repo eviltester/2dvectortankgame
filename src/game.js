@@ -370,13 +370,13 @@ function drawTitle() {
     fill('#55AA55');
     textSize(13);
     textAlign(LEFT, CENTER);
-    text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.695);
+    text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.665);
   }
   if (_titleCursor === 3) {
     fill('#55AA55');
     textSize(13);
     textAlign(LEFT, CENTER);
-    text('\u2190 NO   \u2192 YES   SPACE TOGGLE', cx + 20, VIEWPORT_H * 0.815);
+    text('\u2190 NO   \u2192 YES   SPACE TOGGLE', cx + 20, VIEWPORT_H * 0.803);
   }
 
   textSize(13);
@@ -504,6 +504,13 @@ function _drawHighScoreTable() {
 // ── Attract mode ─────────────────────────────────────────────────────────────
 
 const _ATTRACT_ITEMS = [
+  {
+    key: 'player',
+    title: 'YOUR TANK',
+    desc1: "That's you. Three lives to complete",
+    desc2: 'the mission. Do not get hit.',
+    create: (cx, cy) => new Player(cx, cy),
+  },
   {
     key: 'enemy',
     title: 'ENEMY TANK',
@@ -649,7 +656,8 @@ function _drawAttractMode() {
   if (key === 'boss')
     _attractEntity._glowPhase = (_attractEntity._glowPhase + 0.05) % (Math.PI * 2);
   if (key === 'turret') _attractEntity.angle += 0.012;
-  if (key === 'enemy' || key === 'scout' || key === 'heavy') _attractEntity.angle += 0.008;
+  if (key === 'player' || key === 'enemy' || key === 'scout' || key === 'heavy')
+    _attractEntity.angle += 0.008;
 
   // Panel geometry
   const px = 240;
