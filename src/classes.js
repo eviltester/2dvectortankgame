@@ -1383,7 +1383,16 @@ class Bunker {
 // RADAR
 // ═══════════════════════════════════════════════════════════════════════════
 class Radar {
-  draw(player, enemies, obstacles, bunkers = [], mines = [], turrets = [], fuelDepots = []) {
+  draw(
+    player,
+    enemies,
+    obstacles,
+    bunkers = [],
+    mines = [],
+    turrets = [],
+    fuelDepots = [],
+    powerups = [],
+  ) {
     push();
 
     // Border only – no fill so the game world shows through
@@ -1458,6 +1467,25 @@ class Radar {
       noStroke();
       fill('#FF8800');
       rect(rx - ds / 2, ry - ds / 2, ds, ds);
+    }
+
+    // Power-ups – small pulsing diamond in their type colour
+    for (const p of powerups) {
+      if (!p.alive) continue;
+      const rx = RADAR_X + p.x * RADAR_SCALE_X;
+      const ry = RADAR_Y + p.y * RADAR_SCALE_Y;
+      const col = p._colour ? p._colour() : '#FFFFFF';
+      const vis = frameCount % 40 < 30; // gentle blink
+      if (vis) {
+        stroke(col);
+        strokeWeight(1);
+        noFill();
+        const ds = 3;
+        line(rx, ry - ds, rx + ds, ry);
+        line(rx + ds, ry, rx, ry + ds);
+        line(rx, ry + ds, rx - ds, ry);
+        line(rx - ds, ry, rx, ry - ds);
+      }
     }
 
     // Enemies – alerted ones blink orange, patrolling ones are dim red

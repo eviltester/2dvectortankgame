@@ -53,7 +53,9 @@ import {
   PU_DURATION_SPEED,
   PU_DURATION_RICOCHET,
   PU_COUNT,
+  PU_SIZE,
   FUEL_DEPOT_COUNT,
+  FUEL_DEPOT_SIZE,
   FUEL_DEPOT_SIPHON_R,
   FUEL_DEPOT_SIPHON_RATE,
   FUEL_DEPOT_SCORE_PER_UNIT,
@@ -151,6 +153,8 @@ let _lastMineBeepMs = 0;
 let _lastPowerupBeepMs = 0;
 let _lastSiphonBeepMs = 0;
 let _siphonScoreAccum = 0; // fractional score accumulator for fuel siphoning
+let _pickupMsg = ''; // powerup pickup notification text
+let _pickupMsgUntil = 0; // millis() timestamp when notification expires
 // Cap enemy fire sounds to avoid cacophony when many enemies shoot at once
 let _enemySoundsThisFrame = 0;
 let _prevDpadUp = false;
@@ -1004,7 +1008,25 @@ function drawPlaying() {
   // ── HUD / RADAR (screen space) ────────────────────────────────────────────
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots);
+  radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots, powerups);
+
+  // Power-up pickup notification — fades out over 1.8 s
+  if (_pickupMsg && millis() < _pickupMsgUntil) {
+    const frac = (_pickupMsgUntil - millis()) / 1800; // 1.0→0.0
+    const alpha = Math.floor(frac * 255);
+    push();
+    noStroke();
+    // Drop shadow
+    fill(0, 0, 0, alpha);
+    textFont('monospace');
+    textAlign(CENTER, CENTER);
+    textSize(22);
+    text(_pickupMsg, VIEWPORT_W / 2 + 1, VIEWPORT_H * 0.38 + 1);
+    // Main text in powerup cyan/green
+    fill(0, 255, 200, alpha);
+    text(_pickupMsg, VIEWPORT_W / 2, VIEWPORT_H * 0.38);
+    pop();
+  }
 
   // Zoom indicator — shown only when not at default 1.0×
   if (Math.abs(camera.zoom - 1.0) > 0.01) {
@@ -1068,7 +1090,7 @@ function drawWaveClear() {
     }
     camera.end();
 
-    radar.draw(player, [], obstacles, bunkers, mines, turrets, fuelDepots);
+    radar.draw(player, [], obstacles, bunkers, mines, turrets, fuelDepots, powerups);
     hud.draw(player, wave - 1, 0);
 
     hud.drawCentreMessage('SECTOR CLEAR', 36, 0.32);
@@ -1142,7 +1164,7 @@ function drawDead() {
 
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots);
+  radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots, powerups);
 
   hud.drawCentreMessage('TANK DESTROYED', 30, 0.45);
   const secsLeft = Math.ceil((deadTimer - millis()) / 1000);
@@ -1833,6 +1855,15 @@ function _drawShop() {
 
 function _activatePowerup(type) {
   sound.powerup();
+  const labels = {
+    [PU_SHIELD]: 'SHIELD ACTIVE',
+    [PU_RAPID]: 'RAPID FIRE',
+    [PU_SPEED]: 'SPEED BOOST',
+    [PU_RICOCHET]: 'RICOCHET',
+    [PU_NUKE]: 'NUKE!',
+  };
+  _pickupMsg = labels[type] ?? 'POWER-UP';
+  _pickupMsgUntil = millis() + 1800;
   switch (type) {
     case PU_SHIELD:
       pu.shield = true;
@@ -2080,15 +2111,47 @@ function spawnPowerups() {
   const types = [PU_SHIELD, PU_RAPID, PU_SPEED, PU_RICOCHET, PU_NUKE];
   const arr = [];
   const margin = 200;
+  const CLEARANCE_OBSTACLE = (OBSTACLE_MAX_SIZE + PU_SIZE) * 2; // clear of obstacles
+  const CLEARANCE_DEPOT = FUEL_DEPOT_SIZE + PU_SIZE + 20; // clear of solid fuel depots
+  const CLEARANCE_SELF = PU_SIZE * 6; // powerups spaced apart from each other
   let attempts = 0;
-  while (arr.length < PU_COUNT && attempts < PU_COUNT * 30) {
+  while (arr.length < PU_COUNT && attempts < PU_COUNT * 60) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
     const y = random(margin, WORLD_H - margin);
+
     // Keep clear of player start
     const dxC = x - WORLD_W / 2;
     const dyC = y - WORLD_H / 2;
     if (dxC * dxC + dyC * dyC < 300 * 300) continue;
+
+    // Keep clear of obstacles (powerup must be reachable by the player)
+    const nearObstacle = obstacles.some((o) => {
+      const dx = x - o.x;
+      const dy = y - o.y;
+      return dx * dx + dy * dy < CLEARANCE_OBSTACLE * CLEARANCE_OBSTACLE;
+    });
+    if (nearObstacle) continue;
+
+    // Keep clear of fuel depots (solid — player can't enter)
+    const nearDepot = fuelDepots.some((d) => {
+      const dx = x - d.x;
+      const dy = y - d.y;
+      return dx * dx + dy * dy < CLEARANCE_DEPOT * CLEARANCE_DEPOT;
+    });
+    if (nearDepot) continue;
+
+    // Keep clear of bunkers
+    if (isNearAnyCircle(x, y, bunkers, 100)) continue;
+
+    // Keep powerups spaced apart from each other
+    const nearSelf = arr.some((p) => {
+      const dx = x - p.x;
+      const dy = y - p.y;
+      return dx * dx + dy * dy < CLEARANCE_SELF * CLEARANCE_SELF;
+    });
+    if (nearSelf) continue;
+
     const type = types[Math.floor(random(types.length))];
     arr.push(new PowerUp(x, y, type));
   }
@@ -2228,6 +2291,8 @@ function initGame(startWave = 1) {
   camera.zoom = 1.0;
   _zoomLevelIdx = 3;
   _siphonScoreAccum = 0;
+  _pickupMsg = '';
+  _pickupMsgUntil = 0;
   spawnWave(wave);
   gameState = STATE_PLAYING;
 }
