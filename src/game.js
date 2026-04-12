@@ -142,6 +142,12 @@ let _lastPowerupBeepMs = 0;
 let _enemySoundsThisFrame = 0;
 let _prevDpadUp = false;
 let _prevDpadDown = false;
+let _prevDpadLeft = false;
+let _prevDpadRight = false;
+let _prevStickUp = false;
+let _prevStickDown = false;
+let _prevStickLeft = false;
+let _prevStickRight = false;
 let _shiftWLastMs = 0; // timestamp of last Shift+W press (double-tap turret reset)
 
 // ── Danger alert messages ─────────────────────────────────────────────────
@@ -234,6 +240,11 @@ function _setFullscreen(enabled) {
 
 function _toggleFullscreen() {
   _setFullscreen(!_isFullscreen());
+}
+
+function _titleAdjust(dir) {
+  if (_titleCursor === 1) _startWave = Math.max(1, Math.min(10, _startWave + dir));
+  if (_titleCursor === 3) _setFullscreen(dir > 0);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -354,7 +365,7 @@ function drawTitle() {
     fill('#55AA55');
     textSize(13);
     textAlign(LEFT, CENTER);
-    text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.61);
+    text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.555);
   }
   if (_titleCursor === 3) {
     fill('#55AA55');
@@ -447,15 +458,15 @@ function _drawHighScoreTable() {
   push();
   noStroke();
   textFont('monospace');
-  textAlign(LEFT, CENTER);
+  textAlign(RIGHT, CENTER);
 
-  const rx = VIEWPORT_W * 0.57; // left edge of table
+  const rx = VIEWPORT_W * 0.96; // right edge of table
   let ry = VIEWPORT_H * 0.38;
-  const rowH = VIEWPORT_H * 0.063;
+  const rowH = VIEWPORT_H * 0.045;
 
   textSize(11);
   fill('#55AA55');
-  text('── HIGH SCORES ──────────────', rx, ry);
+  text('HIGH SCORES', rx, ry);
   ry += rowH * 0.85;
 
   textSize(11);
@@ -1748,10 +1759,10 @@ function pollGamepad() {
     if (ax > DEADZONE || !!gp.buttons[15]?.pressed) keys.right = true;
     if (ay < -DEADZONE || !!gp.buttons[12]?.pressed) keys.up = true;
     if (ay > DEADZONE || !!gp.buttons[13]?.pressed) keys.down = true;
-    // Turret: right stick X rotates, right stick Y-up resets
+    // Turret: right stick X rotates, left trigger resets
     if (rx < -DEADZONE) keys.turretLeft = true;
     if (rx > DEADZONE) keys.turretRight = true;
-    if (ry < -DEADZONE) keys.turretReset = true;
+    if (!!gp.buttons[6]?.pressed) keys.turretReset = true; // left trigger
   } else {
     // Fixed mode — right stick also drives hull (original behaviour)
     if (ax < -DEADZONE || rx < -DEADZONE || !!gp.buttons[14]?.pressed) keys.left = true;
@@ -1782,22 +1793,55 @@ function pollGamepad() {
       gameState = STATE_TITLE;
     }
   }
-  // Controls screen — cycle option with D-pad up/down (rising edge)
-  const dpadUp = !!gp.buttons[12]?.pressed;
-  const dpadDown = !!gp.buttons[13]?.pressed;
+  // D-pad navigation — support both button (standard mapping) and axes[6]/[7] (some controllers)
+  const dpadAxisX = gp.axes[6] ?? 0;
+  const dpadAxisY = gp.axes[7] ?? 0;
+  const dpadUp = !!gp.buttons[12]?.pressed || dpadAxisY < -0.5;
+  const dpadDown = !!gp.buttons[13]?.pressed || dpadAxisY > 0.5;
+  const dpadLeft = !!gp.buttons[14]?.pressed || dpadAxisX < -0.5;
+  const dpadRight = !!gp.buttons[15]?.pressed || dpadAxisX > 0.5;
+
+  // Left stick navigation (rising-edge, for menus)
+  const stickUp = ay < -DEADZONE;
+  const stickDown = ay > DEADZONE;
+  const stickLeft = ax < -DEADZONE;
+  const stickRight = ax > DEADZONE;
+
+  if (gameState === STATE_TITLE) {
+    if ((dpadUp && !_prevDpadUp) || (stickUp && !_prevStickUp))
+      _titleCursor = (_titleCursor - 1 + 4) % 4;
+    if ((dpadDown && !_prevDpadDown) || (stickDown && !_prevStickDown))
+      _titleCursor = (_titleCursor + 1) % 4;
+    if ((dpadLeft && !_prevDpadLeft) || (stickLeft && !_prevStickLeft)) _titleAdjust(-1);
+    if ((dpadRight && !_prevDpadRight) || (stickRight && !_prevStickRight)) _titleAdjust(+1);
+  }
   if (gameState === STATE_CONTROLS) {
-    if (dpadUp && !_prevDpadUp) {
+    if ((dpadUp && !_prevDpadUp) || (stickUp && !_prevStickUp)) {
       _controlCursor = (_controlCursor - 1 + 2) % 2;
       controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
     }
-    if (dpadDown && !_prevDpadDown) {
+    if ((dpadDown && !_prevDpadDown) || (stickDown && !_prevStickDown)) {
       _controlCursor = (_controlCursor + 1) % 2;
       controlMode = _controlCursor === 0 ? CTRL_FIXED : CTRL_ROTATING;
     }
   }
   _prevDpadUp = dpadUp;
   _prevDpadDown = dpadDown;
+  _prevDpadLeft = dpadLeft;
+  _prevDpadRight = dpadRight;
+  _prevStickUp = stickUp;
+  _prevStickDown = stickDown;
+  _prevStickLeft = stickLeft;
+  _prevStickRight = stickRight;
   _prevGamepadFire = fireNow;
+
+  // Diagnostic: log all axes once per second to help identify controller mapping
+  if (typeof frameCount !== 'undefined' && frameCount % 60 === 0) {
+    const axesStr = Array.from(gp.axes)
+      .map((v, i) => `[${i}]${v.toFixed(2)}`)
+      .join(' ');
+    console.log(`Gamepad axes: ${axesStr} | rx=${rx.toFixed(2)} ry=${ry.toFixed(2)}`);
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1826,14 +1870,8 @@ function keyPressed() {
   if (gameState === STATE_TITLE) {
     if (keyCode === UP_ARROW || keyCode === 87) _titleCursor = (_titleCursor - 1 + 4) % 4;
     if (keyCode === DOWN_ARROW || keyCode === 83) _titleCursor = (_titleCursor + 1) % 4;
-    if (_titleCursor === 1) {
-      if (keyCode === LEFT_ARROW) _startWave = Math.max(1, _startWave - 1);
-      if (keyCode === RIGHT_ARROW) _startWave = Math.min(10, _startWave + 1);
-    }
-    if (_titleCursor === 3) {
-      if (keyCode === LEFT_ARROW) _setFullscreen(false);
-      if (keyCode === RIGHT_ARROW) _setFullscreen(true);
-    }
+    if (keyCode === LEFT_ARROW) _titleAdjust(-1);
+    if (keyCode === RIGHT_ARROW) _titleAdjust(+1);
   }
 
   // Controls screen — cycle option cursor and update mode immediately
