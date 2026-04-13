@@ -285,10 +285,10 @@ export function obstacleOpacity(hp, maxHp) {
  * - wave < 3  → always 'normal'
  * - wave 3    → 25 % scout, 75 % normal
  * - wave 4    → 15 % scout, 10 % stealth, 75 % normal
- * - wave 5+   → 20 % scout, 20 % heavy, 15 % stealth, 45 % normal
+ * - wave 5+   → 20 % scout, 15 % heavy, 15 % stealth, 20 % rotturret, 30 % normal
  * @param {number} waveNum
  * @param {number} rand - value in [0, 1)
- * @returns {'normal'|'scout'|'heavy'|'stealth'}
+ * @returns {'normal'|'scout'|'heavy'|'stealth'|'rotturret'}
  */
 export function pickEnemyType(waveNum, rand) {
   if (waveNum < 3) return 'normal';
@@ -303,8 +303,9 @@ export function pickEnemyType(waveNum, rand) {
   }
   // wave 5+
   if (rand < 0.2) return 'scout';
-  if (rand < 0.4) return 'heavy';
-  if (rand < 0.55) return 'stealth';
+  if (rand < 0.35) return 'heavy';
+  if (rand < 0.5) return 'stealth';
+  if (rand < 0.7) return 'rotturret';
   return 'normal';
 }
 

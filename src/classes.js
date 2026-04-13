@@ -136,6 +136,17 @@ import {
   CLR_STEALTH,
   STEALTH_ACCEL,
   STEALTH_DECEL,
+  ROTTURRET_SIZE,
+  ROTTURRET_SPEED,
+  ROTTURRET_ROT_SPEED,
+  ROTTURRET_TURRET_ROT_SPEED,
+  ROTTURRET_FIRE_RANGE,
+  ROTTURRET_FIRE_RATE_MS,
+  ROTTURRET_BULLET_SPEED,
+  ROTTURRET_SCORE,
+  ROTTURRET_ACCEL,
+  ROTTURRET_DECEL,
+  CLR_ROTTURRET,
   MOVE_MODE_SMOOTHED,
 } from './constants.js';
 
@@ -2303,6 +2314,177 @@ class StealthTank extends Enemy {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// ROTATING TURRET TANK  – independent turret that tracks while body moves.
+// Unlike StealthTank, this enemy never stops to aim: body movement and turret
+// rotation happen every frame simultaneously. Fires when the turret is aligned,
+// not the body.
+// ═══════════════════════════════════════════════════════════════════════════
+class RotatingTurretTank extends Enemy {
+  constructor(x, y, secCol, secRow) {
+    super(x, y, secCol, secRow);
+    this.size = ROTTURRET_SIZE;
+    this.fireRateMs = ROTTURRET_FIRE_RATE_MS;
+    this.value = ROTTURRET_SCORE;
+    // Body-relative turret offset angle, same architecture as Player and StealthTank.
+    this.turretAngle = 0;
+    this.movementProfile = {
+      mode: MOVE_MODE_SMOOTHED,
+      accel: ROTTURRET_ACCEL,
+      decel: ROTTURRET_DECEL,
+    };
+  }
+
+  // Returns true if a bullet was fired this frame.
+  update(player, bullets) {
+    if (!this.alive) return false;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    // Alert / vision detection (same as Enemy base class)
+    const canSeePlayer = this._canSeePlayer(dist, angleToPlayer);
+    if (canSeePlayer) {
+      this.alert(player.x, player.y);
+    } else if (this.alertTrackMode === ENEMY_ALERT_TRACK_OMNISCIENT && this.isAlerted()) {
+      this.huntTargetX = player.x;
+      this.huntTargetY = player.y;
+    }
+
+    const tdx = this.huntTargetX - this.x;
+    const tdy = this.huntTargetY - this.y;
+    const distToTarget = Math.sqrt(tdx * tdx + tdy * tdy);
+    const angleToTarget = Math.atan2(tdy, tdx);
+
+    // Step 1: Body movement — patrol or engage, never stops regardless of turret state
+    if (this.isAlerted()) {
+      this.state = AI_ENGAGE;
+      this._doRTEngage(distToTarget, angleToTarget);
+    } else {
+      this.state = AI_PATROL;
+      this._doRTPatrol();
+      this.x = Math.max(this.sectionBounds.x1 + 20, Math.min(this.sectionBounds.x2 - 20, this.x));
+      this.y = Math.max(this.sectionBounds.y1 + 20, Math.min(this.sectionBounds.y2 - 20, this.y));
+    }
+
+    // Step 2: Turret rotation — every frame, independent of body movement
+    const targetRel = normaliseAngle(angleToPlayer - this.angle);
+    const turretDiff = this._angleDiff(this.turretAngle, targetRel);
+    this.turretAngle += Math.max(-ROTTURRET_TURRET_ROT_SPEED, Math.min(ROTTURRET_TURRET_ROT_SPEED, turretDiff));
+    this.turretAngle = normaliseAngle(this.turretAngle);
+
+    // Step 3: Fire when turret (not body) is aligned with player
+    let fired = false;
+    const firingAngle = this.angle + this.turretAngle;
+    if (this.isAlerted() && canSeePlayer && dist <= ROTTURRET_FIRE_RANGE) {
+      if (Math.abs(this._angleDiff(firingAngle, angleToPlayer)) < ENEMY_FIRE_ARC) {
+        fired = this._tryFireTurret(bullets);
+      }
+    }
+
+    this.x = Math.max(0, Math.min(WORLD_W, this.x));
+    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    return fired;
+  }
+
+  // Body-only patrol movement using RT speed constants.
+  _doRTPatrol() {
+    const wdx = this.waypointX - this.x;
+    const wdy = this.waypointY - this.y;
+    const wdist = Math.sqrt(wdx * wdx + wdy * wdy);
+    if (wdist < 40) {
+      this.waypointX = this._randomInSection('x');
+      this.waypointY = this._randomInSection('y');
+      this.moveTowardVelocity(0, 0);
+    } else {
+      this._rotateToward(Math.atan2(wdy, wdx), ROTTURRET_ROT_SPEED * 1.4);
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * ROTTURRET_SPEED * 0.85,
+        Math.sin(this.angle) * ROTTURRET_SPEED * 0.85,
+      );
+    }
+  }
+
+  // Body-only engage movement using RT speed constants. Fire decision is in update().
+  _doRTEngage(dist, angleToTarget) {
+    if (dist > ROTTURRET_FIRE_RANGE) {
+      // Close the gap
+      this._rotateToward(angleToTarget, ROTTURRET_ROT_SPEED * 1.3);
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * ROTTURRET_SPEED,
+        Math.sin(this.angle) * ROTTURRET_SPEED,
+      );
+    } else {
+      // Maintain position — body faces travel direction, turret independently faces player
+      this._rotateToward(angleToTarget, ROTTURRET_ROT_SPEED * 1.1);
+      const ideal = ROTTURRET_FIRE_RANGE * 0.65;
+      if (dist > ideal) {
+        this.moveTowardVelocity(
+          Math.cos(angleToTarget) * ROTTURRET_SPEED * 0.9,
+          Math.sin(angleToTarget) * ROTTURRET_SPEED * 0.9,
+        );
+      } else {
+        const perp = angleToTarget + Math.PI / 2;
+        this.moveTowardVelocity(
+          Math.cos(perp) * ROTTURRET_SPEED * 0.55,
+          Math.sin(perp) * ROTTURRET_SPEED * 0.55,
+        );
+      }
+    }
+  }
+
+  // Fires a bullet along the turret axis (this.angle + this.turretAngle).
+  _tryFireTurret(bullets) {
+    if (millis() - this.lastFireTime < this.fireRateMs) return false;
+    const fa = this.angle + this.turretAngle;
+    const bx = this.x + Math.cos(fa) * this.size * 1.7;
+    const by = this.y + Math.sin(fa) * this.size * 1.7;
+    bullets.push(new Bullet(bx, by, fa, ROTTURRET_BULLET_SPEED, CLR_BULLET_ENE));
+    this.lastFireTime = millis();
+    return true;
+  }
+
+  draw() {
+    if (!this.alive) return;
+
+    // Patrol: teal FOV cone
+    if (!this.isAlerted()) {
+      push();
+      translate(this.x, this.y);
+      stroke(0, 204, 204, 22);
+      strokeWeight(0.6);
+      noFill();
+      const len = Math.min(this.fovRange, 260);
+      line(0, 0, Math.cos(this.angle - this.fovAngle) * len, Math.sin(this.angle - this.fovAngle) * len);
+      line(0, 0, Math.cos(this.angle + this.fovAngle) * len, Math.sin(this.angle + this.fovAngle) * len);
+      arc(0, 0, len * 2, len * 2, this.angle - this.fovAngle, this.angle + this.fovAngle);
+      pop();
+    }
+
+    // Alerted: short aim line from barrel tip along turret direction
+    if (this.isAlerted()) {
+      push();
+      translate(this.x, this.y);
+      const fa = this.angle + this.turretAngle;
+      stroke(0, 204, 204, 35);
+      strokeWeight(0.5);
+      noFill();
+      line(
+        Math.cos(fa) * this.size * 1.7,
+        Math.sin(fa) * this.size * 1.7,
+        Math.cos(fa) * 130,
+        Math.sin(fa) * 130,
+      );
+      pop();
+    }
+
+    const col = this.isAlerted() ? CLR_ENEMY_ALERT : CLR_ROTTURRET;
+    this.drawBody(col, SW_TANK, this.turretAngle);
+  }
+}
+
 export {
   Camera,
   Tank,
@@ -2325,4 +2507,5 @@ export {
   Shockwave,
   FuelDepot,
   StealthTank,
+  RotatingTurretTank,
 };

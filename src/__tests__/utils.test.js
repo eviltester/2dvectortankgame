@@ -512,31 +512,39 @@ describe('pickEnemyType', () => {
     expect(pickEnemyType(5, 0.1)).toBe('scout');
   });
 
-  it('returns heavy on wave 5 when rand is in heavy range (0.20–0.40)', () => {
-    // wave 5+: 0–0.20 scout, 0.20–0.40 heavy, 0.40–0.55 stealth, 0.55+ normal
+  it('returns heavy on wave 5 when rand is in heavy range (0.20–0.35)', () => {
+    // wave 5+: 0–0.20 scout, 0.20–0.35 heavy, 0.35–0.50 stealth, 0.50–0.70 rotturret, 0.70+ normal
     expect(pickEnemyType(5, 0.2)).toBe('heavy');
-    expect(pickEnemyType(5, 0.39)).toBe('heavy');
+    expect(pickEnemyType(5, 0.34)).toBe('heavy');
   });
 
-  it('returns stealth on wave 5 when rand is in stealth range (0.40–0.55)', () => {
-    expect(pickEnemyType(5, 0.4)).toBe('stealth');
-    expect(pickEnemyType(5, 0.54)).toBe('stealth');
+  it('returns stealth on wave 5 when rand is in stealth range (0.35–0.50)', () => {
+    expect(pickEnemyType(5, 0.35)).toBe('stealth');
+    expect(pickEnemyType(5, 0.49)).toBe('stealth');
   });
 
-  it('returns normal on wave 5 when rand is above combined thresholds', () => {
-    expect(pickEnemyType(5, 0.55)).toBe('normal');
+  it('returns rotturret on wave 5 when rand is in rotturret range (0.50–0.70)', () => {
+    expect(pickEnemyType(5, 0.5)).toBe('rotturret');
+    expect(pickEnemyType(5, 0.6)).toBe('rotturret');
+    expect(pickEnemyType(5, 0.69)).toBe('rotturret');
+  });
+
+  it('returns normal on wave 5 when rand is above combined thresholds (>= 0.70)', () => {
+    expect(pickEnemyType(5, 0.7)).toBe('normal');
     expect(pickEnemyType(5, 0.99)).toBe('normal');
   });
 
-  it('heavy type requires wave >= 5 — not available on wave 4', () => {
+  it('heavy and rotturret types require wave >= 5 — not available on wave 4', () => {
     // On wave 4: 0–0.15 scout, 0.15–0.25 stealth, 0.25+ normal
     expect(pickEnemyType(4, 0.3)).toBe('normal');
+    expect(pickEnemyType(4, 0.6)).toBe('normal');
     expect(pickEnemyType(5, 0.25)).toBe('heavy');
   });
 
   it('higher waves still follow the same distribution', () => {
     expect(pickEnemyType(10, 0.1)).toBe('scout');
-    expect(pickEnemyType(10, 0.35)).toBe('heavy');
+    expect(pickEnemyType(10, 0.25)).toBe('heavy');
+    expect(pickEnemyType(10, 0.6)).toBe('rotturret');
     expect(pickEnemyType(10, 0.8)).toBe('normal');
   });
 });

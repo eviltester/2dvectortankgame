@@ -536,14 +536,42 @@ In addition to the standard `Enemy`, two specialised sub-classes extend `Enemy` 
 - Fires a **3-bullet spread** (±`HEAVY_SPREAD_ANGLE` ≈ ±15°) at 3 000 ms intervals.
 - Drawn at 130 % stroke weight in a darker red (`CLR_HEAVY = '#CC2222'`).
 
+### Rotating Turret Tank (`class RotatingTurretTank extends Enemy`)
+
+| Property        | Value                                               |
+| --------------- | --------------------------------------------------- |
+| Class           | `RotatingTurretTank extends Enemy`                  |
+| Colour          | `#00CCCC` teal (patrol), `#FF8800` orange (alerted) |
+| Size            | 16 units (same as standard enemy)                   |
+| Speed           | 2.8 u/f (0.8 × player speed)                        |
+| Body rotation   | 0.05 rad/frame                                      |
+| Turret rotation | 0.045 rad/frame (independent of body)               |
+| Fire range      | 612 units (0.8 × player max range)                  |
+| Fire rate       | 2000 ms                                             |
+| Bullet speed    | 7 u/f                                               |
+| Score value     | 200 points                                          |
+| HP              | 1 hit                                               |
+| First wave      | Wave 5+ (20 % chance)                               |
+
+The defining feature: the body **never stops moving**. In every frame, body movement and turret rotation execute simultaneously — unlike `StealthTank` which halts its hull to aim. The turret is a body-relative `turretAngle` offset (same architecture as the `Player`).
+
+**Firing:** bullets spawn at the barrel tip along `this.angle + this.turretAngle`. The fire condition checks the turret-to-player angle difference against `ENEMY_FIRE_ARC`, not the body-to-player difference.
+
+**Visual:** teal FOV cone while patrolling; a short aim line extends from the barrel when alerted. Hull shifts to orange (`CLR_ENEMY_ALERT`) when engaged, consistent with all other alerted enemies. Appears normally on the radar (not hidden like `StealthTank`).
+
 ### Spawn logic
 
 `pickEnemyType(waveNum, rand)` is a pure function (tested in `utils.test.js`) that maps a `[0, 1)` random value to a type string:
 
 ```
 wave < 3  → 'normal'
-wave 3–4  → rand < 0.25 → 'scout'; else 'normal'
-wave 5+   → rand < 0.25 → 'scout'; rand < 0.50 → 'heavy'; else 'normal'
+wave 3    → rand < 0.25 → 'scout'; else 'normal'
+wave 4    → rand < 0.15 → 'scout'; rand < 0.25 → 'stealth'; else 'normal'
+wave 5+   → rand < 0.20 → 'scout'
+           rand < 0.35 → 'heavy'
+           rand < 0.50 → 'stealth'
+           rand < 0.70 → 'rotturret'
+           else        → 'normal'
 ```
 
 ---

@@ -12,23 +12,26 @@
 - [x] add instructions on screen - show each enemy and feature with explanation in sequences - animate show, reveal for 5 seconds, animate disappear, loop
 - [x] attract screen control (allow selecting with joypad and left/right to go through or back (instant appear, disappear))
 
+- [] zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)
+
 - [x] alert zoom in modes
   - when in alert the enemies know exactly where player is (current)
   - when in alert the enemies know where the player was when the alert was triggered (this should be the default) and then they try and find the player from there (hunting mode), but unless they see the player they don't know where he is, if they don't see the player after some time (like current) then they should give up and go back to patrolling
 
 - configurable screen sizes
-- zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)
 
-- add animation on screen - tanks moving around in background and turrents and mines, respawn tanks if they die
+
+- add animation on front screen - tanks moving around in background and turrents and mines, respawn tanks if they die
 
 - multiple enemy types
   - [x] tower turrets
   - [x] small fast tanks (scouts)
   - [x] heavy tanks
-  - normal tanks
-  - tanks with fixed turret
-  - tanks with rotation turrets
-  - tanks with boolean move or rotate turret
+  - cloaked stealth tanks with boolean move or rotate turret enemies that do not appear on radar (with a power up to reveal)
+  - [x] tanks with fixed turret
+  - []x tanks with rotation turrets
+  - normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player)
+  - sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible until they detect player
   - helicopters or drones to 'find' player and alert tanks - once spotted they let the tanks know where the player was and tanks go to that position
 
 - [x] upgrades after wave - cost score - in a 'shop'
@@ -42,5 +45,11 @@
 - wave objectives - kill all enemies, take out the bunker, capture the flag
 
 - have selectable weapons rather than just pickup instant power-ups
-- different game modes - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one
-- cloaked enemies that do not appear on radar
+- different game modes
+   - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one
+   - campaign mode with levels which have defined objectives and start/end messages on levels, stealth levels with bonus points for not being detected etc.
+   - different level sizes, some too small for the number of enemies, too big would be boring if not enough enemies
+   - rpg mode where you can level up the tank
+   - arcade mode where you gradually become stronger unless you die then your weapons reset
+   - enemy waves - arcade style levels - kill everything - e.g. all rotation, all fixed, all stealth, etc.
+

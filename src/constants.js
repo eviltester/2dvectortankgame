@@ -224,6 +224,19 @@ export const CLR_STEALTH = '#2A5530'; // very dark forest green
 export const STEALTH_ACCEL = 0.18;
 export const STEALTH_DECEL = 0.25;
 
+// ── Rotating Turret Tank ──────────────────────────────────────────────────────
+export const ROTTURRET_SIZE             = 16;
+export const ROTTURRET_SPEED            = 2.8;
+export const ROTTURRET_ROT_SPEED        = 0.05;
+export const ROTTURRET_TURRET_ROT_SPEED = 0.045;
+export const ROTTURRET_FIRE_RANGE       = 612;
+export const ROTTURRET_FIRE_RATE_MS     = 2000;
+export const ROTTURRET_BULLET_SPEED     = 7;
+export const ROTTURRET_SCORE            = 200;
+export const ROTTURRET_ACCEL            = 0.22;
+export const ROTTURRET_DECEL            = 0.30;
+export const CLR_ROTTURRET              = '#00CCCC';
+
 // ── Mines ─────────────────────────────────────────────────────────────────────
 export const MINE_COUNT = 10;
 export const MINE_SIZE = 8; // radius used for contact + drawing

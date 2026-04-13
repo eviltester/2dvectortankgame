@@ -90,6 +90,7 @@ import {
   MuzzleFlash,
   FuelDepot,
   StealthTank,
+  RotatingTurretTank,
 } from './classes.js';
 import {
   circlesOverlap,
@@ -794,6 +795,17 @@ const _ATTRACT_ITEMS = [
     },
   },
   {
+    key: 'rotturret',
+    title: 'ROTATING TURRET TANK',
+    desc1: 'Keeps moving while its turret tracks you.',
+    desc2: 'Fires when the barrel finds its mark.',
+    create: (cx, cy) => {
+      const t = new RotatingTurretTank(cx, cy, 0, 0);
+      t.alertedUntil = Infinity;
+      return t;
+    },
+  },
+  {
     key: 'radarpu',
     title: 'RADAR SWEEP',
     desc1: 'Reveals all hidden items on the radar',
@@ -833,6 +845,10 @@ function _drawAttractMode() {
     _attractEntity.angle += 0.008;
   if (key === 'stealth')
     _attractEntity.turretAngle = (_attractEntity.turretAngle + 0.022) % (Math.PI * 2);
+  if (key === 'rotturret') {
+    _attractEntity.angle += 0.008;
+    _attractEntity.turretAngle = (_attractEntity.turretAngle + 0.025) % (Math.PI * 2);
+  }
 
   // Panel geometry
   const px = 240;
@@ -2184,6 +2200,8 @@ function spawnWave(waveNum) {
       e = new HeavyTank(ex, ey, secCol, secRow);
     } else if (etype === 'stealth') {
       e = new StealthTank(ex, ey, secCol, secRow);
+    } else if (etype === 'rotturret') {
+      e = new RotatingTurretTank(ex, ey, secCol, secRow);
     } else {
       e = new Enemy(ex, ey, secCol, secRow);
       if (waveNum > 3) {
