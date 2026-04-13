@@ -156,9 +156,11 @@ export const PU_RAPID = 'rapid'; // fire rate ×3 for 10 s
 export const PU_SPEED = 'speed'; // speed ×1.5 for 8 s
 export const PU_RICOCHET = 'ricochet'; // bullets bounce once for 15 s
 export const PU_NUKE = 'nuke'; // destroys enemies/turrets in player's current section
+export const PU_RADAR = 'radar'; // reveals all hidden items on radar for 15 s
 export const PU_DURATION_RAPID = 10000; // ms
 export const PU_DURATION_SPEED = 8000; // ms
 export const PU_DURATION_RICOCHET = 15000; // ms
+export const PU_DURATION_RADAR = 15000; // ms
 export const PU_SIZE = 12; // radius for pickup and drawing
 export const PU_COUNT = 3; // spawned per wave
 export const CLR_PU_SHIELD = '#00FFFF'; // cyan
@@ -166,6 +168,7 @@ export const CLR_PU_RAPID = '#FF8800'; // orange
 export const CLR_PU_SPEED = '#FFFF00'; // yellow
 export const CLR_PU_RICOCHET = '#FF44FF'; // magenta
 export const CLR_PU_NUKE = '#FF4444'; // red
+export const CLR_PU_RADAR = '#00FF88'; // bright teal-green
 
 // ── Scout ─────────────────────────────────────────────────────────────────────
 export const SCOUT_SIZE = 10; // half-length — smaller and nimbler than standard
@@ -204,6 +207,22 @@ export const FUEL_DEPOT_BLAST_MIN_R = 40; // blast radius when empty
 export const FUEL_DEPOT_BLAST_MAX_R = 160; // blast radius when full
 export const FUEL_DEPOT_HITS_TO_EXPLODE = 4; // shots needed to trigger explosion
 export const CLR_FUEL = '#FF8800'; // orange
+
+// ── Stealth Tank ──────────────────────────────────────────────────────────────
+export const STEALTH_SIZE = 16; // same collision radius as standard enemy
+export const STEALTH_SPEED = 2.0; // slightly slower — hunts in bursts
+export const STEALTH_ROT_SPEED = 0.04; // body rotation while moving
+export const STEALTH_TURRET_ROT_SPEED = 0.04; // independent turret rotation while aiming
+export const STEALTH_FIRE_RATE_MS = 2200; // similar to standard enemy
+export const STEALTH_HP = 2; // two hits to kill
+export const STEALTH_SCORE_VALUE = 400; // high value — hard to detect
+export const STEALTH_FIRE_RANGE = Math.round(ENEMY_FIRE_RANGE * 1.4); // 448 — starts aiming at 1.4× normal enemy range
+export const STEALTH_FOV_RANGE = STEALTH_FIRE_RANGE + 150; // 598 — detection wider than fire range
+export const STEALTH_BULLET_SPEED = BULLET_SPEED * 1.4; // ~12.6 — bullets travel 1.4× player range
+export const STEALTH_COOLDOWN_MS = 1800; // pause after firing before moving again
+export const CLR_STEALTH = '#2A5530'; // very dark forest green
+export const STEALTH_ACCEL = 0.18;
+export const STEALTH_DECEL = 0.25;
 
 // ── Mines ─────────────────────────────────────────────────────────────────────
 export const MINE_COUNT = 10;

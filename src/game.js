@@ -49,11 +49,14 @@ import {
   PU_SPEED,
   PU_RICOCHET,
   PU_NUKE,
+  PU_RADAR,
   PU_DURATION_RAPID,
   PU_DURATION_SPEED,
   PU_DURATION_RICOCHET,
+  PU_DURATION_RADAR,
   PU_COUNT,
   PU_SIZE,
+  CLR_PU_RADAR,
   FUEL_DEPOT_COUNT,
   FUEL_DEPOT_SIZE,
   FUEL_DEPOT_SIPHON_R,
@@ -82,6 +85,7 @@ import {
   Shockwave,
   MuzzleFlash,
   FuelDepot,
+  StealthTank,
 } from './classes.js';
 import {
   circlesOverlap,
@@ -213,6 +217,7 @@ const pu = {
   rapidUntil: 0, // millis timestamp
   speedUntil: 0, // millis timestamp
   ricochetUntil: 0, // millis timestamp
+  radarUntil: 0, // millis timestamp — reveals hidden radar items
 };
 
 function puActive(type) {
@@ -223,6 +228,8 @@ function puActive(type) {
       return millis() < pu.speedUntil;
     case PU_RICOCHET:
       return millis() < pu.ricochetUntil;
+    case PU_RADAR:
+      return millis() < pu.radarUntil;
     default:
       return false;
   }
@@ -770,6 +777,25 @@ const _ATTRACT_ITEMS = [
       },
     }),
   },
+  {
+    key: 'stealth',
+    title: 'STEALTH TANK',
+    desc1: 'Not shown on radar. Stops to aim its turret,',
+    desc2: 'then fires. Collect RADAR SWEEP to detect it.',
+    create: (cx, cy) => {
+      const t = new StealthTank(cx, cy, 0, 0);
+      t._stealthState = 'aim'; // demo it in aiming pose
+      t._phase = 0;
+      return t;
+    },
+  },
+  {
+    key: 'radarpu',
+    title: 'RADAR SWEEP',
+    desc1: 'Reveals all hidden items on the radar',
+    desc2: 'including stealth tanks and power-ups.',
+    create: (cx, cy) => new PowerUp(cx, cy, PU_RADAR),
+  },
 ];
 
 function _drawAttractMode() {
@@ -801,6 +827,8 @@ function _drawAttractMode() {
   if (key === 'turret') _attractEntity.angle += 0.012;
   if (key === 'player' || key === 'enemy' || key === 'scout' || key === 'heavy')
     _attractEntity.angle += 0.008;
+  if (key === 'stealth')
+    _attractEntity.turretAngle = (_attractEntity.turretAngle + 0.022) % (Math.PI * 2);
 
   // Panel geometry
   const px = 240;
@@ -1008,7 +1036,18 @@ function drawPlaying() {
   // ── HUD / RADAR (screen space) ────────────────────────────────────────────
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots, powerups);
+  radar.draw(
+    player,
+    enemies,
+    obstacles,
+    bunkers,
+    mines,
+    turrets,
+    fuelDepots,
+    powerups,
+    _waveConfig.radarConfig,
+    puActive(PU_RADAR),
+  );
 
   // Power-up pickup notification — fades out over 1.8 s
   if (_pickupMsg && millis() < _pickupMsgUntil) {
@@ -1090,7 +1129,18 @@ function drawWaveClear() {
     }
     camera.end();
 
-    radar.draw(player, [], obstacles, bunkers, mines, turrets, fuelDepots, powerups);
+    radar.draw(
+      player,
+      [],
+      obstacles,
+      bunkers,
+      mines,
+      turrets,
+      fuelDepots,
+      powerups,
+      _waveConfig.radarConfig,
+      puActive(PU_RADAR),
+    );
     hud.draw(player, wave - 1, 0);
 
     hud.drawCentreMessage('SECTOR CLEAR', 36, 0.32);
@@ -1164,7 +1214,18 @@ function drawDead() {
 
   const aliveEnemies = enemies.filter((e) => e.alive);
   hud.draw(player, wave, aliveEnemies.length);
-  radar.draw(player, enemies, obstacles, bunkers, mines, turrets, fuelDepots, powerups);
+  radar.draw(
+    player,
+    enemies,
+    obstacles,
+    bunkers,
+    mines,
+    turrets,
+    fuelDepots,
+    powerups,
+    _waveConfig.radarConfig,
+    puActive(PU_RADAR),
+  );
 
   hud.drawCentreMessage('TANK DESTROYED', 30, 0.45);
   const secsLeft = Math.ceil((deadTimer - millis()) / 1000);
@@ -1717,6 +1778,10 @@ function _drawPowerupHUD() {
     const secs = Math.ceil((pu.ricochetUntil - millis()) / 1000);
     active.push({ label: `RICOCHET ${secs}s`, col: '#FF44FF' });
   }
+  if (puActive(PU_RADAR)) {
+    const secs = Math.ceil((pu.radarUntil - millis()) / 1000);
+    active.push({ label: `RADAR ${secs}s`, col: CLR_PU_RADAR });
+  }
   if (active.length === 0) return;
 
   push();
@@ -1861,6 +1926,7 @@ function _activatePowerup(type) {
     [PU_SPEED]: 'SPEED BOOST',
     [PU_RICOCHET]: 'RICOCHET',
     [PU_NUKE]: 'NUKE!',
+    [PU_RADAR]: 'RADAR SWEEP',
   };
   _pickupMsg = labels[type] ?? 'POWER-UP';
   _pickupMsgUntil = millis() + 1800;
@@ -1909,6 +1975,9 @@ function _activatePowerup(type) {
 
       _spawnNukeShockwaves(player.x, player.y);
       camera.shake(12, 24);
+      break;
+    case PU_RADAR:
+      pu.radarUntil = millis() + PU_DURATION_RADAR;
       break;
   }
 }
@@ -2041,6 +2110,18 @@ function _getWaveConfig(waveNum) {
   void waveNum; // reserved for future per-wave overrides
   return {
     enemyBulletsDestroyScenery: true,
+    // Radar visibility config — which categories appear on the minimap.
+    // powerups and stealthTanks are hidden by default; collect RADAR SWEEP to reveal.
+    radarConfig: {
+      enemies: true,
+      obstacles: true,
+      bunkers: true,
+      mines: true,
+      turrets: true,
+      fuelDepots: true,
+      powerups: false, // hidden — use RADAR SWEEP power-up to reveal
+      stealthTanks: false, // hidden — revealed only by RADAR SWEEP
+    },
   };
 }
 
@@ -2084,6 +2165,8 @@ function spawnWave(waveNum) {
       e = new Scout(ex, ey, secCol, secRow);
     } else if (etype === 'heavy') {
       e = new HeavyTank(ex, ey, secCol, secRow);
+    } else if (etype === 'stealth') {
+      e = new StealthTank(ex, ey, secCol, secRow);
     } else {
       e = new Enemy(ex, ey, secCol, secRow);
       if (waveNum > 3) {
@@ -2108,7 +2191,7 @@ function spawnWave(waveNum) {
 // POWER-UP GENERATION  (spawned fresh each wave)
 // ═══════════════════════════════════════════════════════════════════════════
 function spawnPowerups() {
-  const types = [PU_SHIELD, PU_RAPID, PU_SPEED, PU_RICOCHET, PU_NUKE];
+  const types = [PU_SHIELD, PU_RAPID, PU_SPEED, PU_RICOCHET, PU_NUKE, PU_RADAR];
   const arr = [];
   const margin = 200;
   const CLEARANCE_OBSTACLE = (OBSTACLE_MAX_SIZE + PU_SIZE) * 2; // clear of obstacles

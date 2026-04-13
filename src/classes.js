@@ -87,12 +87,14 @@ import {
   PU_SPEED,
   PU_RICOCHET,
   PU_NUKE,
+  PU_RADAR,
   PU_SIZE,
   CLR_PU_SHIELD,
   CLR_PU_RAPID,
   CLR_PU_SPEED,
   CLR_PU_RICOCHET,
   CLR_PU_NUKE,
+  CLR_PU_RADAR,
   SCOUT_SIZE,
   SCOUT_SPEED,
   SCOUT_ROT_SPEED,
@@ -120,6 +122,21 @@ import {
   FUEL_DEPOT_MAX_FUEL,
   FUEL_DEPOT_HITS_TO_EXPLODE,
   CLR_FUEL,
+  STEALTH_SIZE,
+  STEALTH_SPEED,
+  STEALTH_ROT_SPEED,
+  STEALTH_TURRET_ROT_SPEED,
+  STEALTH_FIRE_RATE_MS,
+  STEALTH_HP,
+  STEALTH_SCORE_VALUE,
+  STEALTH_FIRE_RANGE,
+  STEALTH_FOV_RANGE,
+  STEALTH_BULLET_SPEED,
+  STEALTH_COOLDOWN_MS,
+  CLR_STEALTH,
+  STEALTH_ACCEL,
+  STEALTH_DECEL,
+  MOVE_MODE_SMOOTHED,
 } from './constants.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1392,7 +1409,22 @@ class Radar {
     turrets = [],
     fuelDepots = [],
     powerups = [],
+    radarCfg = {},
+    revealAll = false,
   ) {
+    // Resolve per-category visibility.
+    // Most default true when unspecified; powerups/stealthTanks default false.
+    const show = {
+      obstacles: revealAll || radarCfg.obstacles !== false,
+      mines: revealAll || radarCfg.mines !== false,
+      bunkers: revealAll || radarCfg.bunkers !== false,
+      turrets: revealAll || radarCfg.turrets !== false,
+      fuelDepots: revealAll || radarCfg.fuelDepots !== false,
+      enemies: revealAll || radarCfg.enemies !== false,
+      powerups: revealAll || radarCfg.powerups === true,
+      stealthTanks: revealAll || radarCfg.stealthTanks === true,
+    };
+
     push();
 
     // Border only – no fill so the game world shows through
@@ -1414,70 +1446,48 @@ class Radar {
     }
 
     // Obstacles (tiny dots, dim)
-    noStroke();
-    fill(CLR_OBSTACLE);
-    for (const o of obstacles) {
-      const rx = RADAR_X + o.x * RADAR_SCALE_X;
-      const ry = RADAR_Y + o.y * RADAR_SCALE_Y;
-      circle(rx, ry, 1.5);
+    if (show.obstacles) {
+      noStroke();
+      fill(CLR_OBSTACLE);
+      for (const o of obstacles) {
+        const rx = RADAR_X + o.x * RADAR_SCALE_X;
+        const ry = RADAR_Y + o.y * RADAR_SCALE_Y;
+        circle(rx, ry, 1.5);
+      }
     }
 
     // Mines – yellow dots (orange when flashing)
-    for (const mine of mines) {
-      if (!mine.alive) continue;
-      const rx = RADAR_X + mine.x * RADAR_SCALE_X;
-      const ry = RADAR_Y + mine.y * RADAR_SCALE_Y;
-      noStroke();
-      fill(mine.near ? '#FF8800' : CLR_MINE);
-      circle(rx, ry, 3);
+    if (show.mines) {
+      for (const mine of mines) {
+        if (!mine.alive) continue;
+        const rx = RADAR_X + mine.x * RADAR_SCALE_X;
+        const ry = RADAR_Y + mine.y * RADAR_SCALE_Y;
+        noStroke();
+        fill(mine.near ? '#FF8800' : CLR_MINE);
+        circle(rx, ry, 3);
+      }
     }
 
     // Bunkers – hollow squares in enemy red
-    for (const b of bunkers) {
-      if (!b.alive) continue;
-      const rx = RADAR_X + b.x * RADAR_SCALE_X;
-      const ry = RADAR_Y + b.y * RADAR_SCALE_Y;
-      noFill();
-      stroke(CLR_ENEMY);
-      strokeWeight(0.8);
-      rect(rx - 3, ry - 3, 6, 6);
+    if (show.bunkers) {
+      for (const b of bunkers) {
+        if (!b.alive) continue;
+        const rx = RADAR_X + b.x * RADAR_SCALE_X;
+        const ry = RADAR_Y + b.y * RADAR_SCALE_Y;
+        noFill();
+        stroke(CLR_ENEMY);
+        strokeWeight(0.8);
+        rect(rx - 3, ry - 3, 6, 6);
+      }
     }
 
     // Turrets – red diamond
-    for (const t of turrets) {
-      if (!t.alive) continue;
-      const rx = RADAR_X + t.x * RADAR_SCALE_X;
-      const ry = RADAR_Y + t.y * RADAR_SCALE_Y;
-      stroke(CLR_TURRET);
-      strokeWeight(1);
-      noFill();
-      const ds = 3;
-      line(rx, ry - ds, rx + ds, ry);
-      line(rx + ds, ry, rx, ry + ds);
-      line(rx, ry + ds, rx - ds, ry);
-      line(rx - ds, ry, rx, ry - ds);
-    }
-
-    // Fuel depots – orange filled square, shrinks as fuel is drained
-    for (const depot of fuelDepots) {
-      if (!depot.alive) continue;
-      const rx = RADAR_X + depot.x * RADAR_SCALE_X;
-      const ry = RADAR_Y + depot.y * RADAR_SCALE_Y;
-      const ds = 2 + (depot.fuel / FUEL_DEPOT_MAX_FUEL) * 2; // 2–4 px
-      noStroke();
-      fill('#FF8800');
-      rect(rx - ds / 2, ry - ds / 2, ds, ds);
-    }
-
-    // Power-ups – small pulsing diamond in their type colour
-    for (const p of powerups) {
-      if (!p.alive) continue;
-      const rx = RADAR_X + p.x * RADAR_SCALE_X;
-      const ry = RADAR_Y + p.y * RADAR_SCALE_Y;
-      const col = p._colour ? p._colour() : '#FFFFFF';
-      const vis = frameCount % 40 < 30; // gentle blink
-      if (vis) {
-        stroke(col);
+    if (show.turrets) {
+      for (const t of turrets) {
+        if (!t.alive) continue;
+        const rx = RADAR_X + t.x * RADAR_SCALE_X;
+        const ry = RADAR_Y + t.y * RADAR_SCALE_Y;
+        stroke(CLR_TURRET);
         strokeWeight(1);
         noFill();
         const ds = 3;
@@ -1488,19 +1498,67 @@ class Radar {
       }
     }
 
-    // Enemies – alerted ones blink orange, patrolling ones are dim red
-    for (const e of enemies) {
-      if (!e.alive) continue;
-      const rx = RADAR_X + e.x * RADAR_SCALE_X;
-      const ry = RADAR_Y + e.y * RADAR_SCALE_Y;
-      if (e.isAlerted()) {
+    // Fuel depots – orange filled square, shrinks as fuel is drained
+    if (show.fuelDepots) {
+      for (const depot of fuelDepots) {
+        if (!depot.alive) continue;
+        const rx = RADAR_X + depot.x * RADAR_SCALE_X;
+        const ry = RADAR_Y + depot.y * RADAR_SCALE_Y;
+        const ds = 2 + (depot.fuel / FUEL_DEPOT_MAX_FUEL) * 2; // 2–4 px
         noStroke();
-        fill(frameCount % 20 < 10 ? '#FF8800' : '#FF4444');
-        circle(rx, ry, 5);
-      } else {
-        noStroke();
-        fill(CLR_ENEMY);
-        circle(rx, ry, 3);
+        fill('#FF8800');
+        rect(rx - ds / 2, ry - ds / 2, ds, ds);
+      }
+    }
+
+    // Power-ups – small pulsing diamond in their type colour (hidden by default)
+    if (show.powerups) {
+      for (const p of powerups) {
+        if (!p.alive) continue;
+        const rx = RADAR_X + p.x * RADAR_SCALE_X;
+        const ry = RADAR_Y + p.y * RADAR_SCALE_Y;
+        const col = p._colour ? p._colour() : '#FFFFFF';
+        const vis = frameCount % 40 < 30; // gentle blink
+        if (vis) {
+          stroke(col);
+          strokeWeight(1);
+          noFill();
+          const ds = 3;
+          line(rx, ry - ds, rx + ds, ry);
+          line(rx + ds, ry, rx, ry + ds);
+          line(rx, ry + ds, rx - ds, ry);
+          line(rx - ds, ry, rx, ry - ds);
+        }
+      }
+    }
+
+    // Enemies – alerted ones blink orange, patrolling ones are dim red.
+    // Stealth tanks are hidden unless show.stealthTanks is true.
+    if (show.enemies) {
+      for (const e of enemies) {
+        if (!e.alive) continue;
+        if (e.stealth && !show.stealthTanks) continue;
+        const rx = RADAR_X + e.x * RADAR_SCALE_X;
+        const ry = RADAR_Y + e.y * RADAR_SCALE_Y;
+        if (e.stealth) {
+          // Revealed stealth tank: teal diamond (distinct from normal red)
+          stroke(CLR_PU_RADAR);
+          strokeWeight(1);
+          noFill();
+          const ds = 3;
+          line(rx, ry - ds, rx + ds, ry);
+          line(rx + ds, ry, rx, ry + ds);
+          line(rx, ry + ds, rx - ds, ry);
+          line(rx - ds, ry, rx, ry - ds);
+        } else if (e.isAlerted && e.isAlerted()) {
+          noStroke();
+          fill(frameCount % 20 < 10 ? '#FF8800' : '#FF4444');
+          circle(rx, ry, 5);
+        } else {
+          noStroke();
+          fill(CLR_ENEMY);
+          circle(rx, ry, 3);
+        }
       }
     }
 
@@ -1762,6 +1820,8 @@ class PowerUp {
         return CLR_PU_RICOCHET;
       case PU_NUKE:
         return CLR_PU_NUKE;
+      case PU_RADAR:
+        return CLR_PU_RADAR;
       default:
         return '#FFFFFF';
     }
@@ -1779,6 +1839,8 @@ class PowerUp {
         return 'B';
       case PU_NUKE:
         return 'N';
+      case PU_RADAR:
+        return 'W'; // W for sweep/wave
       default:
         return '?';
     }
@@ -2077,6 +2139,170 @@ class FuelDepot {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// STEALTH TANK  – independent turret; cannot move AND rotate turret at once.
+// Not shown on radar unless RADAR SWEEP power-up is active or wave config
+// enables stealthTanks. Visually dark and hard to spot at distance.
+// ═══════════════════════════════════════════════════════════════════════════
+class StealthTank extends Enemy {
+  constructor(x, y, secCol, secRow) {
+    super(x, y, secCol, secRow);
+    this.size = STEALTH_SIZE;
+    this.fireRateMs = STEALTH_FIRE_RATE_MS;
+    this.value = STEALTH_SCORE_VALUE;
+    this.hp = STEALTH_HP;
+    this._hitFlash = 0;
+    // Wide sensing radius but no visible FOV cone
+    this.fovAngle = Math.PI; // 360° detection (half-angle = π)
+    this.fovRange = STEALTH_FOV_RANGE;
+    // Independent turret (world-space offset from body angle, like Player)
+    this.turretAngle = 0;
+    // Three states: 'move' → 'aim' → 'cooldown' → 'move'
+    this._stealthState = 'move';
+    this._cooldownUntil = 0;
+    this.stealth = true; // flag checked by Radar and spawnPowerups
+    this.movementProfile = {
+      mode: MOVE_MODE_SMOOTHED,
+      accel: STEALTH_ACCEL,
+      decel: STEALTH_DECEL,
+    };
+  }
+
+  // Two-hit kill — returns true when hp reaches zero.
+  hit() {
+    this._hitFlash = 10;
+    this.hp--;
+    if (this.hp <= 0) {
+      this.alive = false;
+      return true;
+    }
+    return false;
+  }
+
+  update(player, bullets) {
+    if (!this.alive) return false;
+    if (this._hitFlash > 0) this._hitFlash--;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    let fired = false;
+
+    if (this._stealthState === 'move') {
+      // Patrol; transition to aim when player enters firing range
+      if (dist < STEALTH_FIRE_RANGE) {
+        this._stealthState = 'aim';
+        this.moveTowardVelocity(0, 0); // hard-stop body
+      } else {
+        this._doPatrol();
+      }
+    } else if (this._stealthState === 'aim') {
+      // Body is stationary; rotate turret toward player
+      this.moveTowardVelocity(0, 0);
+
+      // Turret angle is relative to body — compute desired relative angle
+      const targetRel = normaliseAngle(angleToPlayer - this.angle);
+      const diff = this._angleDiff(this.turretAngle, targetRel);
+      this.turretAngle += Math.max(
+        -STEALTH_TURRET_ROT_SPEED,
+        Math.min(STEALTH_TURRET_ROT_SPEED, diff),
+      );
+      this.turretAngle = normaliseAngle(this.turretAngle);
+
+      // Fire when turret is aligned with player; bullets travel 1.4× player range
+      const firingAngle = this.angle + this.turretAngle;
+      if (Math.abs(this._angleDiff(firingAngle, angleToPlayer)) < ENEMY_FIRE_ARC) {
+        if (millis() - this.lastFireTime >= this.fireRateMs) {
+          const bx = this.x + Math.cos(firingAngle) * this.size * 1.7;
+          const by = this.y + Math.sin(firingAngle) * this.size * 1.7;
+          bullets.push(new Bullet(bx, by, firingAngle, STEALTH_BULLET_SPEED, CLR_BULLET_ENE));
+          this.lastFireTime = millis();
+          fired = true;
+          this._stealthState = 'cooldown';
+          this._cooldownUntil = millis() + STEALTH_COOLDOWN_MS;
+        }
+      }
+
+      // Player moved out of firing range — give up and reposition
+      if (dist >= STEALTH_FIRE_RANGE) {
+        this._stealthState = 'cooldown';
+        this._cooldownUntil = millis() + 500;
+      }
+    } else {
+      // 'cooldown' — hold still then pick a new waypoint
+      this.moveTowardVelocity(0, 0);
+      if (millis() >= this._cooldownUntil) {
+        this._stealthState = 'move';
+        this.waypointX = this._randomInSection('x');
+        this.waypointY = this._randomInSection('y');
+        this.turretAngle = 0; // snap turret back to hull when repositioning
+      }
+    }
+
+    this.x = Math.max(0, Math.min(WORLD_W, this.x));
+    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    return fired;
+  }
+
+  // Override patrol: slightly slower to stay camo-consistent
+  _doPatrol() {
+    const wdx = this.waypointX - this.x;
+    const wdy = this.waypointY - this.y;
+    const wdist = Math.sqrt(wdx * wdx + wdy * wdy);
+    if (wdist < 40) {
+      this.waypointX = this._randomInSection('x');
+      this.waypointY = this._randomInSection('y');
+      this.moveTowardVelocity(0, 0);
+    } else {
+      this._rotateToward(Math.atan2(wdy, wdx), STEALTH_ROT_SPEED * 1.2);
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * STEALTH_SPEED * 0.9,
+        Math.sin(this.angle) * STEALTH_SPEED * 0.9,
+      );
+    }
+  }
+
+  draw() {
+    if (!this.alive) return;
+
+    const col = this._hitFlash > 0 ? '#FFFFFF' : CLR_STEALTH;
+
+    // Draw body + independent turret
+    this.drawBody(col, 1.5, this.turretAngle);
+
+    // Aiming: faint laser-dot line along the turret barrel
+    if (this._stealthState === 'aim') {
+      push();
+      translate(this.x, this.y);
+      const fa = this.angle + this.turretAngle;
+      const blink = frameCount % 20 < 10;
+      stroke(255, 0, 0, blink ? 55 : 25);
+      strokeWeight(0.5);
+      noFill();
+      const len = 180;
+      line(
+        Math.cos(fa) * this.size * 1.7,
+        Math.sin(fa) * this.size * 1.7,
+        Math.cos(fa) * len,
+        Math.sin(fa) * len,
+      );
+      pop();
+    }
+
+    // HP pip above hull (visible only at 2 HP = full health)
+    if (this.hp >= STEALTH_HP) {
+      push();
+      translate(this.x, this.y - this.size * 1.8);
+      noStroke();
+      fill(CLR_STEALTH);
+      circle(0, 0, 4);
+      pop();
+    }
+  }
+}
+
 export {
   Camera,
   Tank,
@@ -2098,4 +2324,5 @@ export {
   Mine,
   Shockwave,
   FuelDepot,
+  StealthTank,
 };

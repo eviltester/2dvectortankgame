@@ -512,20 +512,26 @@ describe('pickEnemyType', () => {
     expect(pickEnemyType(5, 0.1)).toBe('scout');
   });
 
-  it('returns heavy on wave 5 when rand is in heavy range (0.25–0.50)', () => {
-    expect(pickEnemyType(5, 0.25)).toBe('heavy');
-    expect(pickEnemyType(5, 0.49)).toBe('heavy');
+  it('returns heavy on wave 5 when rand is in heavy range (0.20–0.40)', () => {
+    // wave 5+: 0–0.20 scout, 0.20–0.40 heavy, 0.40–0.55 stealth, 0.55+ normal
+    expect(pickEnemyType(5, 0.2)).toBe('heavy');
+    expect(pickEnemyType(5, 0.39)).toBe('heavy');
+  });
+
+  it('returns stealth on wave 5 when rand is in stealth range (0.40–0.55)', () => {
+    expect(pickEnemyType(5, 0.4)).toBe('stealth');
+    expect(pickEnemyType(5, 0.54)).toBe('stealth');
   });
 
   it('returns normal on wave 5 when rand is above combined thresholds', () => {
-    expect(pickEnemyType(5, 0.5)).toBe('normal');
+    expect(pickEnemyType(5, 0.55)).toBe('normal');
     expect(pickEnemyType(5, 0.99)).toBe('normal');
   });
 
   it('heavy type requires wave >= 5 — not available on wave 4', () => {
-    // rand=0.3 would be heavy on wave 5 but normal on wave 4
+    // On wave 4: 0–0.15 scout, 0.15–0.25 stealth, 0.25+ normal
     expect(pickEnemyType(4, 0.3)).toBe('normal');
-    expect(pickEnemyType(5, 0.3)).toBe('heavy');
+    expect(pickEnemyType(5, 0.25)).toBe('heavy');
   });
 
   it('higher waves still follow the same distribution', () => {
