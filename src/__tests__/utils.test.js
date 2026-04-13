@@ -513,7 +513,7 @@ describe('pickEnemyType', () => {
   });
 
   it('returns heavy on wave 5 when rand is in heavy range (0.20–0.35)', () => {
-    // wave 5+: 0–0.20 scout, 0.20–0.35 heavy, 0.35–0.50 stealth, 0.50–0.70 rotturret, 0.70+ normal
+    // wave 5+: 0–0.20 scout, 0.20–0.35 heavy, 0.35–0.50 stealth, 0.50–0.65 rotturret, 0.65–0.80 tactical, 0.80+ normal
     expect(pickEnemyType(5, 0.2)).toBe('heavy');
     expect(pickEnemyType(5, 0.34)).toBe('heavy');
   });
@@ -523,29 +523,40 @@ describe('pickEnemyType', () => {
     expect(pickEnemyType(5, 0.49)).toBe('stealth');
   });
 
-  it('returns rotturret on wave 5 when rand is in rotturret range (0.50–0.70)', () => {
+  it('returns rotturret on wave 5 when rand is in rotturret range (0.50–0.65)', () => {
     expect(pickEnemyType(5, 0.5)).toBe('rotturret');
     expect(pickEnemyType(5, 0.6)).toBe('rotturret');
-    expect(pickEnemyType(5, 0.69)).toBe('rotturret');
+    expect(pickEnemyType(5, 0.64)).toBe('rotturret');
   });
 
-  it('returns normal on wave 5 when rand is above combined thresholds (>= 0.70)', () => {
-    expect(pickEnemyType(5, 0.7)).toBe('normal');
+  it('returns tactical on wave 5 in tactical range (0.65–0.80)', () => {
+    expect(pickEnemyType(5, 0.65)).toBe('tactical');
+    expect(pickEnemyType(5, 0.79)).toBe('tactical');
+  });
+
+  it('returns normal on wave 5 when rand is above combined thresholds (>= 0.80)', () => {
+    expect(pickEnemyType(5, 0.8)).toBe('normal');
     expect(pickEnemyType(5, 0.99)).toBe('normal');
   });
 
-  it('heavy and rotturret types require wave >= 5 — not available on wave 4', () => {
-    // On wave 4: 0–0.15 scout, 0.15–0.25 stealth, 0.25+ normal
-    expect(pickEnemyType(4, 0.3)).toBe('normal');
-    expect(pickEnemyType(4, 0.6)).toBe('normal');
+  it('heavy and rotturret require wave >= 5; tactical available from wave 4', () => {
+    // On wave 4: 0–0.15 scout, 0.15–0.25 stealth, 0.25–0.45 tactical, 0.45+ normal
+    expect(pickEnemyType(4, 0.3)).toBe('tactical');
+    expect(pickEnemyType(4, 0.5)).toBe('normal');
     expect(pickEnemyType(5, 0.25)).toBe('heavy');
+  });
+
+  it('returns tactical on wave 4 in tactical range (0.25–0.45)', () => {
+    expect(pickEnemyType(4, 0.25)).toBe('tactical');
+    expect(pickEnemyType(4, 0.44)).toBe('tactical');
   });
 
   it('higher waves still follow the same distribution', () => {
     expect(pickEnemyType(10, 0.1)).toBe('scout');
     expect(pickEnemyType(10, 0.25)).toBe('heavy');
     expect(pickEnemyType(10, 0.6)).toBe('rotturret');
-    expect(pickEnemyType(10, 0.8)).toBe('normal');
+    expect(pickEnemyType(10, 0.7)).toBe('tactical');
+    expect(pickEnemyType(10, 0.85)).toBe('normal');
   });
 });
 

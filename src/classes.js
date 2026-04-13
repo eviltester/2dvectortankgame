@@ -147,6 +147,17 @@ import {
   ROTTURRET_ACCEL,
   ROTTURRET_DECEL,
   CLR_ROTTURRET,
+  TACTICAL_SIZE,
+  TACTICAL_SPEED,
+  TACTICAL_ROT_SPEED,
+  TACTICAL_TURRET_ROT_SPEED,
+  TACTICAL_FIRE_RANGE,
+  TACTICAL_FIRE_RATE_MS,
+  TACTICAL_BULLET_SPEED,
+  TACTICAL_SCORE,
+  TACTICAL_ACCEL,
+  TACTICAL_DECEL,
+  CLR_TACTICAL,
   MOVE_MODE_SMOOTHED,
 } from './constants.js';
 
@@ -2485,6 +2496,191 @@ class RotatingTurretTank extends Enemy {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// TACTICAL TANK  – boolean move-or-aim: each frame the body either moves OR
+// the turret rotates, never both. No cooldown between switching — the instant
+// a shot is fired the tank starts repositioning again.
+// Matches player speed (3.5 u/f) and bullet range (BULLET_SPEED × BULLET_LIFETIME).
+// ═══════════════════════════════════════════════════════════════════════════
+class TacticalTank extends Enemy {
+  constructor(x, y, secCol, secRow) {
+    super(x, y, secCol, secRow);
+    this.size = TACTICAL_SIZE;
+    this.fireRateMs = TACTICAL_FIRE_RATE_MS;
+    this.value = TACTICAL_SCORE;
+    // Body-relative turret offset, same architecture as Player / StealthTank.
+    this.turretAngle = 0;
+    // 'move': body moves, turret locked forward.
+    // 'aim':  body stopped, turret rotates toward player and fires.
+    this._tacMode = 'move';
+    this.movementProfile = {
+      mode: MOVE_MODE_SMOOTHED,
+      accel: TACTICAL_ACCEL,
+      decel: TACTICAL_DECEL,
+    };
+  }
+
+  // Returns true if a bullet was fired this frame.
+  update(player, bullets) {
+    if (!this.alive) return false;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const angleToPlayer = Math.atan2(dy, dx);
+
+    // Alert / vision detection
+    const canSeePlayer = this._canSeePlayer(dist, angleToPlayer);
+    if (canSeePlayer) {
+      this.alert(player.x, player.y);
+    } else if (this.alertTrackMode === ENEMY_ALERT_TRACK_OMNISCIENT && this.isAlerted()) {
+      this.huntTargetX = player.x;
+      this.huntTargetY = player.y;
+    }
+
+    const tdx = this.huntTargetX - this.x;
+    const tdy = this.huntTargetY - this.y;
+    const distToTarget = Math.sqrt(tdx * tdx + tdy * tdy);
+    const angleToTarget = Math.atan2(tdy, tdx);
+
+    let fired = false;
+
+    if (this._tacMode === 'move') {
+      // ── MOVE: body moves, turret stays locked forward ─────────────────
+      this.turretAngle = 0;
+
+      if (this.isAlerted()) {
+        this.state = AI_ENGAGE;
+        this._doTacMove(distToTarget, angleToTarget);
+        // Switch to aim when player is within firing range
+        if (canSeePlayer && dist <= TACTICAL_FIRE_RANGE) {
+          this._tacMode = 'aim';
+        }
+      } else {
+        this.state = AI_PATROL;
+        this._doTacPatrol();
+        this.x = Math.max(this.sectionBounds.x1 + 20, Math.min(this.sectionBounds.x2 - 20, this.x));
+        this.y = Math.max(this.sectionBounds.y1 + 20, Math.min(this.sectionBounds.y2 - 20, this.y));
+      }
+    } else {
+      // ── AIM: body stopped, turret rotates and fires ───────────────────
+      this.state = AI_ENGAGE;
+      this.moveTowardVelocity(0, 0);
+
+      // Rotate turret toward player
+      const targetRel = normaliseAngle(angleToPlayer - this.angle);
+      const turretDiff = this._angleDiff(this.turretAngle, targetRel);
+      this.turretAngle += Math.max(-TACTICAL_TURRET_ROT_SPEED, Math.min(TACTICAL_TURRET_ROT_SPEED, turretDiff));
+      this.turretAngle = normaliseAngle(this.turretAngle);
+
+      // Fire when aligned
+      const firingAngle = this.angle + this.turretAngle;
+      if (canSeePlayer && dist <= TACTICAL_FIRE_RANGE) {
+        if (Math.abs(this._angleDiff(firingAngle, angleToPlayer)) < ENEMY_FIRE_ARC) {
+          fired = this._tryFireTactical(bullets);
+          if (fired) {
+            // Immediately switch back to move — no cooldown
+            this._tacMode = 'move';
+          }
+        }
+      } else {
+        // Player left range — go back to moving
+        this._tacMode = 'move';
+      }
+    }
+
+    this.x = Math.max(0, Math.min(WORLD_W, this.x));
+    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    return fired;
+  }
+
+  // Patrol waypoint movement at player speed.
+  _doTacPatrol() {
+    const wdx = this.waypointX - this.x;
+    const wdy = this.waypointY - this.y;
+    const wdist = Math.sqrt(wdx * wdx + wdy * wdy);
+    if (wdist < 40) {
+      this.waypointX = this._randomInSection('x');
+      this.waypointY = this._randomInSection('y');
+      this.moveTowardVelocity(0, 0);
+    } else {
+      this._rotateToward(Math.atan2(wdy, wdx), TACTICAL_ROT_SPEED * 1.4);
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * TACTICAL_SPEED * 0.85,
+        Math.sin(this.angle) * TACTICAL_SPEED * 0.85,
+      );
+    }
+  }
+
+  // Engage movement — close the gap or hold position for next aim opportunity.
+  _doTacMove(dist, angleToTarget) {
+    if (dist > TACTICAL_FIRE_RANGE) {
+      this._rotateToward(angleToTarget, TACTICAL_ROT_SPEED * 1.3);
+      this.moveTowardVelocity(
+        Math.cos(this.angle) * TACTICAL_SPEED,
+        Math.sin(this.angle) * TACTICAL_SPEED,
+      );
+    } else {
+      // Already in range — reposition perpendicular to stay unpredictable
+      this._rotateToward(angleToTarget, TACTICAL_ROT_SPEED * 1.1);
+      const perp = angleToTarget + Math.PI / 2;
+      this.moveTowardVelocity(
+        Math.cos(perp) * TACTICAL_SPEED * 0.6,
+        Math.sin(perp) * TACTICAL_SPEED * 0.6,
+      );
+    }
+  }
+
+  // Fires a bullet along this.angle + this.turretAngle.
+  _tryFireTactical(bullets) {
+    if (millis() - this.lastFireTime < this.fireRateMs) return false;
+    const fa = this.angle + this.turretAngle;
+    const bx = this.x + Math.cos(fa) * this.size * 1.7;
+    const by = this.y + Math.sin(fa) * this.size * 1.7;
+    bullets.push(new Bullet(bx, by, fa, TACTICAL_BULLET_SPEED, CLR_BULLET_ENE));
+    this.lastFireTime = millis();
+    return true;
+  }
+
+  draw() {
+    if (!this.alive) return;
+
+    // FOV cone while patrolling
+    if (!this.isAlerted()) {
+      push();
+      translate(this.x, this.y);
+      stroke(187, 68, 255, 22); // faint purple
+      strokeWeight(0.6);
+      noFill();
+      const len = Math.min(this.fovRange, 260);
+      line(0, 0, Math.cos(this.angle - this.fovAngle) * len, Math.sin(this.angle - this.fovAngle) * len);
+      line(0, 0, Math.cos(this.angle + this.fovAngle) * len, Math.sin(this.angle + this.fovAngle) * len);
+      arc(0, 0, len * 2, len * 2, this.angle - this.fovAngle, this.angle + this.fovAngle);
+      pop();
+    }
+
+    // Aim line when stopped and aiming
+    if (this._tacMode === 'aim') {
+      push();
+      translate(this.x, this.y);
+      const fa = this.angle + this.turretAngle;
+      stroke(187, 68, 255, 45);
+      strokeWeight(0.5);
+      noFill();
+      line(
+        Math.cos(fa) * this.size * 1.7,
+        Math.sin(fa) * this.size * 1.7,
+        Math.cos(fa) * 130,
+        Math.sin(fa) * 130,
+      );
+      pop();
+    }
+
+    const col = this.isAlerted() ? CLR_ENEMY_ALERT : CLR_TACTICAL;
+    this.drawBody(col, SW_TANK, this.turretAngle);
+  }
+}
+
 export {
   Camera,
   Tank,
@@ -2508,4 +2704,5 @@ export {
   FuelDepot,
   StealthTank,
   RotatingTurretTank,
+  TacticalTank,
 };

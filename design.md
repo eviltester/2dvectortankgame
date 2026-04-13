@@ -559,6 +559,34 @@ The defining feature: the body **never stops moving**. In every frame, body move
 
 **Visual:** teal FOV cone while patrolling; a short aim line extends from the barrel when alerted. Hull shifts to orange (`CLR_ENEMY_ALERT`) when engaged, consistent with all other alerted enemies. Appears normally on the radar (not hidden like `StealthTank`).
 
+### Tactical Tank (`class TacticalTank extends Enemy`)
+
+| Property        | Value                                               |
+| --------------- | --------------------------------------------------- |
+| Class           | `TacticalTank extends Enemy`                        |
+| Colour          | `#BB44FF` purple (patrol), `#FF8800` orange (alerted) |
+| Size            | 16 units                                            |
+| Speed           | 3.5 u/f (matches player)                            |
+| Body rotation   | 0.055 rad/frame                                     |
+| Turret rotation | 0.055 rad/frame (matches player)                    |
+| Fire range      | 765 units (BULLET_SPEED × BULLET_LIFETIME = player max) |
+| Fire rate       | 1500 ms                                             |
+| Bullet speed    | 9 u/f (matches player)                              |
+| Score value     | 150 points                                          |
+| HP              | 1 hit                                               |
+| First wave      | Wave 4+ (20 % chance on wave 4, 15 % on wave 5+)   |
+
+**The boolean constraint:** at any given frame, the tank is in exactly one of two modes:
+
+- **`'move'` mode:** body moves at full player speed; turret is locked at 0° offset (pointing forward). Switches to `'aim'` the moment the player enters fire range.
+- **`'aim'` mode:** body stops completely (`moveTowardVelocity(0, 0)`); turret rotates independently toward the player. Fires when the turret-to-player angle is within `ENEMY_FIRE_ARC`. Immediately switches back to `'move'` after firing — **no cooldown**.
+
+This is the key distinction from `StealthTank`: there is no `'cooldown'` state. The switch `aim → move` is instantaneous the moment a bullet leaves the barrel.
+
+**Visual:** purple hull (`#BB44FF`) while patrolling, orange when alerted. Purple FOV cone while undetected. A short aim line extends from the barrel during `'aim'` mode.
+
+**Spawning:** available from wave 4; `pickEnemyType()` allocates 20 % on wave 4 (rand 0.25–0.45) and 15 % on wave 5+ (rand 0.65–0.80).
+
 ### Spawn logic
 
 `pickEnemyType(waveNum, rand)` is a pure function (tested in `utils.test.js`) that maps a `[0, 1)` random value to a type string:
@@ -566,11 +594,15 @@ The defining feature: the body **never stops moving**. In every frame, body move
 ```
 wave < 3  → 'normal'
 wave 3    → rand < 0.25 → 'scout'; else 'normal'
-wave 4    → rand < 0.15 → 'scout'; rand < 0.25 → 'stealth'; else 'normal'
+wave 4    → rand < 0.15 → 'scout'
+           rand < 0.25 → 'stealth'
+           rand < 0.45 → 'tactical'
+           else        → 'normal'
 wave 5+   → rand < 0.20 → 'scout'
            rand < 0.35 → 'heavy'
            rand < 0.50 → 'stealth'
-           rand < 0.70 → 'rotturret'
+           rand < 0.65 → 'rotturret'
+           rand < 0.80 → 'tactical'
            else        → 'normal'
 ```
 

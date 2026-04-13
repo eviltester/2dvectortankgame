@@ -29,8 +29,8 @@
   - [x] heavy tanks
   - cloaked stealth tanks with boolean move or rotate turret enemies that do not appear on radar (with a power up to reveal)
   - [x] tanks with fixed turret
-  - []x tanks with rotation turrets
-  - normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player)
+  - [x] x tanks with rotation turrets - these are slower and do not shoot as far as player
+  - [x] normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player)
   - sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible until they detect player
   - helicopters or drones to 'find' player and alert tanks - once spotted they let the tanks know where the player was and tanks go to that position
 
@@ -49,6 +49,8 @@
    - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one
    - campaign mode with levels which have defined objectives and start/end messages on levels, stealth levels with bonus points for not being detected etc.
    - different level sizes, some too small for the number of enemies, too big would be boring if not enough enemies
+   - capture the flag
+   - defend your base
    - rpg mode where you can level up the tank
    - arcade mode where you gradually become stronger unless you die then your weapons reset
    - enemy waves - arcade style levels - kill everything - e.g. all rotation, all fixed, all stealth, etc.

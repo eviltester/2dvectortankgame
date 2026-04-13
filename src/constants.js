@@ -237,6 +237,21 @@ export const ROTTURRET_ACCEL            = 0.22;
 export const ROTTURRET_DECEL            = 0.30;
 export const CLR_ROTTURRET              = '#00CCCC';
 
+// ── Tactical Tank ─────────────────────────────────────────────────────────────
+// Moves OR rotates turret — never both. No cooldown between switching.
+// Matches player speed and bullet range.
+export const TACTICAL_SIZE             = 16;
+export const TACTICAL_SPEED            = 3.5;   // matches PLAYER_SPEED
+export const TACTICAL_ROT_SPEED        = 0.055;
+export const TACTICAL_TURRET_ROT_SPEED = 0.055; // matches PLAYER_TURRET_ROT_SPEED
+export const TACTICAL_FIRE_RANGE       = 765;   // BULLET_SPEED(9) × BULLET_LIFETIME(85)
+export const TACTICAL_FIRE_RATE_MS     = 1500;
+export const TACTICAL_BULLET_SPEED     = 9;     // matches BULLET_SPEED — same range as player
+export const TACTICAL_SCORE            = 150;
+export const TACTICAL_ACCEL            = 0.28;
+export const TACTICAL_DECEL            = 0.35;
+export const CLR_TACTICAL              = '#BB44FF'; // purple — distinct from all existing colors
+
 // ── Mines ─────────────────────────────────────────────────────────────────────
 export const MINE_COUNT = 10;
 export const MINE_SIZE = 8; // radius used for contact + drawing

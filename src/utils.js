@@ -284,11 +284,11 @@ export function obstacleOpacity(hp, maxHp) {
  * Returns the enemy variant type to spawn for a given wave and a [0,1) random value.
  * - wave < 3  → always 'normal'
  * - wave 3    → 25 % scout, 75 % normal
- * - wave 4    → 15 % scout, 10 % stealth, 75 % normal
- * - wave 5+   → 20 % scout, 15 % heavy, 15 % stealth, 20 % rotturret, 30 % normal
+ * - wave 4    → 15 % scout, 10 % stealth, 20 % tactical, 55 % normal
+ * - wave 5+   → 20 % scout, 15 % heavy, 15 % stealth, 15 % rotturret, 15 % tactical, 20 % normal
  * @param {number} waveNum
  * @param {number} rand - value in [0, 1)
- * @returns {'normal'|'scout'|'heavy'|'stealth'|'rotturret'}
+ * @returns {'normal'|'scout'|'heavy'|'stealth'|'rotturret'|'tactical'}
  */
 export function pickEnemyType(waveNum, rand) {
   if (waveNum < 3) return 'normal';
@@ -299,13 +299,15 @@ export function pickEnemyType(waveNum, rand) {
   if (waveNum === 4) {
     if (rand < 0.15) return 'scout';
     if (rand < 0.25) return 'stealth';
+    if (rand < 0.45) return 'tactical';
     return 'normal';
   }
   // wave 5+
   if (rand < 0.2) return 'scout';
   if (rand < 0.35) return 'heavy';
   if (rand < 0.5) return 'stealth';
-  if (rand < 0.7) return 'rotturret';
+  if (rand < 0.65) return 'rotturret';
+  if (rand < 0.8) return 'tactical';
   return 'normal';
 }
 
