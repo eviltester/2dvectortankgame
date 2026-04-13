@@ -1552,6 +1552,7 @@ function handleCollisions() {
         if (o.hit()) {
           // Obstacle destroyed — shatter into particles and leave a crater
           spawnExplosion(o.x, o.y, CLR_OBSTACLE, 3);
+          _tryDropPowerup(o);
         } else {
           sound.obstacleHit();
         }
@@ -1573,6 +1574,7 @@ function handleCollisions() {
         if (_waveConfig.enemyBulletsDestroyScenery) {
           if (o.hit()) {
             spawnExplosion(o.x, o.y, CLR_OBSTACLE, 3);
+            _tryDropPowerup(o);
           } else {
             sound.obstacleHit();
           }
@@ -2130,6 +2132,36 @@ function spawnSpark(x, y) {
     spark.decay *= 2;
     particles.push(spark);
   }
+}
+
+// When a pyramid is destroyed, roll maxHp-in-25 chance to drop a random power-up.
+// Searches up to 20 random positions in a ring around the crater for a clear spot.
+function _tryDropPowerup(obstacle) {
+  if (obstacle.type !== 'pyramid') return;
+  if (random() >= obstacle.maxHp / 25) return;
+
+  const r = PU_SIZE;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const a = random(TWO_PI);
+    const d = random(50, 150); // ring: inside avoids new crater; outside avoids obstacle overlap
+    const x = obstacle.x + Math.cos(a) * d;
+    const y = obstacle.y + Math.sin(a) * d;
+    // Stay within world bounds
+    if (x < 0 || x > WORLD_W || y < 0 || y > WORLD_H) continue;
+    const clear =
+      !craters.some((c) => circlesOverlap(x, y, r, c.x, c.y, c.radius)) &&
+      !obstacles.some((o) => o.alive && circlesOverlap(x, y, r, o.x, o.y, o.radius)) &&
+      !mines.some((m) => m.alive && circlesOverlap(x, y, r, m.x, m.y, m.radius)) &&
+      !turrets.some((t) => t.alive && circlesOverlap(x, y, r, t.x, t.y, t.radius)) &&
+      !sensors.some((s) => s.alive && circlesOverlap(x, y, r, s.x, s.y, s.radius)) &&
+      !powerups.some((p) => p.alive && circlesOverlap(x, y, r, p.x, p.y, p.radius));
+    if (clear) {
+      const types = [PU_SHIELD, PU_RAPID, PU_SPEED, PU_RICOCHET, PU_NUKE, PU_RADAR];
+      powerups.push(new PowerUp(x, y, random(types)));
+      return;
+    }
+  }
+  // No clear position found — drop skipped
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

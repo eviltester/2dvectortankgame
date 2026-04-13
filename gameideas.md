@@ -20,7 +20,9 @@
 
 - [x] more intelligent tanks - at the moment tanks seem to wander over mines. have a config setting for more intellgent tanks - when they are intelligent they should be aware of mines and avoid them, unless they are in alert mode in which case there is a 50% chance (configurable per level) that they do not avoid mines
 
-- [] pyramids and pillars should take more hits if they are bigger and less if smaller. Have 5 diameter sizes of pyramid and pillar to choose from. 1 hit for smallest to destroy, 5 for largest.
+- [x] pyramids and pillars should take more hits if they are bigger and less if smaller. Have 5 diameter sizes of pyramid and pillar to choose from. 1 hit for smallest to destroy, 5 for largest.
+
+- [x] pyramids might randomly generate a power up when destroyed (hitpoints chance in 25)
 
 - configurable screen sizes
 
