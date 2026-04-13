@@ -181,8 +181,8 @@ let _prevRB = false; // gamepad right bumper (zoom in)
 
 // ── Zoom ──────────────────────────────────────────────────────────────────────
 // Covers the same 0.4–2.0× range as the mouse wheel in discrete steps
-const _ZOOM_LEVELS = [0.4, 0.6, 0.8, 1.0, 1.25, 1.5, 1.75, 2.0];
-let _zoomLevelIdx = 3; // index into _ZOOM_LEVELS; default 1.0×
+const _ZOOM_LEVELS = [0.6, 0.8, 1.0, 1.2, 1.4];
+let _zoomLevelIdx = 2; // index into _ZOOM_LEVELS; default 1.0×
 
 // ── Cursor hide ───────────────────────────────────────────────────────────────
 let _lastMouseMoveMs = 0;
@@ -723,7 +723,7 @@ const _ATTRACT_ITEMS = [
     key: 'zoom',
     title: 'ZOOM VIEW',
     desc1: 'Mouse Wheel  or  LB / RB shoulder buttons',
-    desc2: 'to zoom the view in and out  ( 0.4\u00d7 \u2013 2.0\u00d7 ).',
+    desc2: 'to zoom the view in and out  ( 0.6\u00d7 \u2013 1.4\u00d7 ).',
     // Returns a plain object whose draw() renders a magnifying-glass icon
     create: (cx, cy) => ({
       _cx: cx,
@@ -2501,7 +2501,7 @@ function initGame(startWave = 1) {
   fuelDepots = generateFuelDepots(); // placed after obstacles
   camera.follow(player.x, player.y);
   camera.zoom = 1.0;
-  _zoomLevelIdx = 3;
+  _zoomLevelIdx = 2;
   _siphonScoreAccum = 0;
   _pickupMsg = '';
   _pickupMsgUntil = 0;
@@ -2775,7 +2775,7 @@ function mouseMoved() {
 function mouseWheel(event) {
   if (gameState === STATE_PLAYING) {
     const factor = event.delta > 0 ? 0.9 : 1.1;
-    camera.zoom = Math.max(0.4, Math.min(2.0, camera.zoom * factor));
+    camera.zoom = Math.max(0.6, Math.min(1.4, camera.zoom * factor));
     // Keep gamepad preset index synced to nearest discrete level
     _zoomLevelIdx = _ZOOM_LEVELS.reduce(
       (best, z, i) =>

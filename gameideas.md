@@ -30,7 +30,7 @@
   - cloaked stealth tanks with boolean move or rotate turret enemies that do not appear on radar (with a power up to reveal)
   - [x] tanks with fixed turret
   - [x] x tanks with rotation turrets - these are slower and do not shoot as far as player
-  - [x] normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player)
+  - [x] normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player) - tactical tank
   - sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible until they detect player
   - helicopters or drones to 'find' player and alert tanks - once spotted they let the tanks know where the player was and tanks go to that position
 
