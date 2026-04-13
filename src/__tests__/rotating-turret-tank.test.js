@@ -4,7 +4,6 @@ import {
   AI_PATROL,
   AI_ENGAGE,
   ENEMY_ALERT_DURATION_MS,
-  ENEMY_FIRE_ARC,
   MOVE_MODE_SMOOTHED,
   ROTTURRET_SIZE,
   ROTTURRET_FIRE_RATE_MS,
@@ -13,7 +12,6 @@ import {
   ROTTURRET_DECEL,
   ROTTURRET_TURRET_ROT_SPEED,
   ROTTURRET_FIRE_RANGE,
-  ROTTURRET_BULLET_SPEED,
 } from '../constants.js';
 
 describe('RotatingTurretTank construction', () => {

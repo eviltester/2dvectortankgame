@@ -225,32 +225,41 @@ export const STEALTH_ACCEL = 0.18;
 export const STEALTH_DECEL = 0.25;
 
 // ── Rotating Turret Tank ──────────────────────────────────────────────────────
-export const ROTTURRET_SIZE             = 16;
-export const ROTTURRET_SPEED            = 2.8;
-export const ROTTURRET_ROT_SPEED        = 0.05;
+export const ROTTURRET_SIZE = 16;
+export const ROTTURRET_SPEED = 2.8;
+export const ROTTURRET_ROT_SPEED = 0.05;
 export const ROTTURRET_TURRET_ROT_SPEED = 0.045;
-export const ROTTURRET_FIRE_RANGE       = 612;
-export const ROTTURRET_FIRE_RATE_MS     = 2000;
-export const ROTTURRET_BULLET_SPEED     = 7;
-export const ROTTURRET_SCORE            = 200;
-export const ROTTURRET_ACCEL            = 0.22;
-export const ROTTURRET_DECEL            = 0.30;
-export const CLR_ROTTURRET              = '#00CCCC';
+export const ROTTURRET_FIRE_RANGE = 612;
+export const ROTTURRET_FIRE_RATE_MS = 2000;
+export const ROTTURRET_BULLET_SPEED = 7;
+export const ROTTURRET_SCORE = 200;
+export const ROTTURRET_ACCEL = 0.22;
+export const ROTTURRET_DECEL = 0.3;
+export const CLR_ROTTURRET = '#00CCCC';
 
 // ── Tactical Tank ─────────────────────────────────────────────────────────────
 // Moves OR rotates turret — never both. No cooldown between switching.
 // Matches player speed and bullet range.
-export const TACTICAL_SIZE             = 16;
-export const TACTICAL_SPEED            = 3.5;   // matches PLAYER_SPEED
-export const TACTICAL_ROT_SPEED        = 0.055;
+export const TACTICAL_SIZE = 16;
+export const TACTICAL_SPEED = 3.5; // matches PLAYER_SPEED
+export const TACTICAL_ROT_SPEED = 0.055;
 export const TACTICAL_TURRET_ROT_SPEED = 0.055; // matches PLAYER_TURRET_ROT_SPEED
-export const TACTICAL_FIRE_RANGE       = 765;   // BULLET_SPEED(9) × BULLET_LIFETIME(85)
-export const TACTICAL_FIRE_RATE_MS     = 1500;
-export const TACTICAL_BULLET_SPEED     = 9;     // matches BULLET_SPEED — same range as player
-export const TACTICAL_SCORE            = 150;
-export const TACTICAL_ACCEL            = 0.28;
-export const TACTICAL_DECEL            = 0.35;
-export const CLR_TACTICAL              = '#BB44FF'; // purple — distinct from all existing colors
+export const TACTICAL_FIRE_RANGE = 765; // BULLET_SPEED(9) × BULLET_LIFETIME(85)
+export const TACTICAL_FIRE_RATE_MS = 1500;
+export const TACTICAL_BULLET_SPEED = 9; // matches BULLET_SPEED — same range as player
+export const TACTICAL_SCORE = 150;
+export const TACTICAL_ACCEL = 0.28;
+export const TACTICAL_DECEL = 0.35;
+export const CLR_TACTICAL = '#BB44FF'; // purple — distinct from all existing colors
+
+// ── Buried Sensor ─────────────────────────────────────────────────────────────
+// Invisible until triggered. Detects player proximity, sounds the alarm,
+// alerts all section enemies. One bullet hit to destroy.
+export const SENSOR_COUNT = 6; // sensors placed per world (like mines)
+export const SENSOR_SIZE = 10; // collision radius
+export const SENSOR_DETECT_RANGE = 270; // player proximity that triggers alarm (1.5× original 180)
+export const SENSOR_SCORE = 75; // points for destroying one
+export const CLR_SENSOR = '#FF6600'; // orange — used once triggered/visible
 
 // ── Mines ─────────────────────────────────────────────────────────────────────
 export const MINE_COUNT = 10;

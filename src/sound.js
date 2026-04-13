@@ -445,3 +445,35 @@ export function waveClear() {
     osc.stop(t + 0.28);
   }
 }
+
+/**
+ * Sensor alarm — two rising/falling siren sweeps to signal enemy alert.
+ */
+export function sensorAlarm() {
+  if (!_running()) return;
+  const ctx = _getCtx();
+  const now = ctx.currentTime;
+
+  const sweepDuration = 0.35; // one up-down sweep
+  const sweeps = 2;
+
+  for (let s = 0; s < sweeps; s++) {
+    const t = now + s * sweepDuration;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    // Rise from 440 Hz to 880 Hz then back down
+    osc.frequency.setValueAtTime(440, t);
+    osc.frequency.linearRampToValueAtTime(880, t + sweepDuration * 0.5);
+    osc.frequency.linearRampToValueAtTime(440, t + sweepDuration);
+    // Fade in quickly, hold, fade out at end
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.35, t + 0.02);
+    gain.gain.setValueAtTime(0.35, t + sweepDuration - 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + sweepDuration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + sweepDuration + 0.01);
+  }
+}

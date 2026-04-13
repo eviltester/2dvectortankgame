@@ -300,6 +300,47 @@ Mine geometry is extracted into three exported pure functions to support unit te
 
 ---
 
+## Buried Sensors
+
+6 sensors are randomly placed once per game and persist for its entire duration (not reset between waves).
+
+| Property          | Value                                              |
+| ----------------- | -------------------------------------------------- |
+| Count             | 6                                                  |
+| Radius            | 10 units (collision + drawing)                     |
+| Detect range      | 180 units (player proximity triggers alarm)        |
+| Bullet hits       | 1 hit destroys immediately                         |
+| Score value       | 75 points                                          |
+| Color (triggered) | Orange `#FF6600`                                   |
+| Radar             | Hidden until triggered; pulsing orange dot when on |
+
+### Behaviour
+
+**Hidden state:** Sensors are invisible to the player until triggered. They do not appear on the radar. A very faint earthy ground-disturb mark (barely visible circle, low alpha) hints at the burial site for observant players.
+
+**Trigger:** When the player moves within 180 units of a sensor's centre (strict `< SENSOR_DETECT_RANGE²`), the sensor triggers on that frame. Triggering is a one-time event: once `triggered = true`, the sensor stays triggered regardless of the player's subsequent position.
+
+**Alarm:** On the trigger frame, `alertEnemiesInSection(sensor.x, sensor.y)` is called to put all enemies in the same section into `AI_ENGAGE` mode. An audio alarm plays (re-uses the player hit sound as an alarm cue).
+
+**Destruction:** One player bullet hit calls `sensor.hit()`, sets `alive = false`, awards 75 points, and spawns a small explosion. Enemy bullets do not destroy sensors.
+
+### Visual (triggered state)
+
+- Outer faint orange ring at `SENSOR_DETECT_RANGE` radius (detection area indicator)
+- Body ring at `size × 2` diameter, pulsing alpha using `sin(frameCount × 0.2)`
+- Crosshair lines (half-size length) centred on the sensor
+- Colour: orange `#FF6600` pulsing between full and 120 alpha
+
+### Radar
+
+Only triggered sensors appear on the radar — as a 4px orange dot (`#FF6600` / `#FF4444`) that blinks on a 20-frame cycle.
+
+### Placement Rules
+
+Same rejection rules as mines: 200-unit clear zone around world centre, not stacked on obstacles or turrets or mines, sensors spaced at least `SENSOR_DETECT_RANGE × 1.5` apart from each other. Each sensor is assigned a section (`secCol`, `secRow`) matching its world position.
+
+---
+
 ## Craters
 
 Craters are created at the exact position of any tank explosion (player or enemy). They are permanent terrain features within a wave.
@@ -561,20 +602,20 @@ The defining feature: the body **never stops moving**. In every frame, body move
 
 ### Tactical Tank (`class TacticalTank extends Enemy`)
 
-| Property        | Value                                               |
-| --------------- | --------------------------------------------------- |
-| Class           | `TacticalTank extends Enemy`                        |
-| Colour          | `#BB44FF` purple (patrol), `#FF8800` orange (alerted) |
-| Size            | 16 units                                            |
-| Speed           | 3.5 u/f (matches player)                            |
-| Body rotation   | 0.055 rad/frame                                     |
-| Turret rotation | 0.055 rad/frame (matches player)                    |
+| Property        | Value                                                   |
+| --------------- | ------------------------------------------------------- |
+| Class           | `TacticalTank extends Enemy`                            |
+| Colour          | `#BB44FF` purple (patrol), `#FF8800` orange (alerted)   |
+| Size            | 16 units                                                |
+| Speed           | 3.5 u/f (matches player)                                |
+| Body rotation   | 0.055 rad/frame                                         |
+| Turret rotation | 0.055 rad/frame (matches player)                        |
 | Fire range      | 765 units (BULLET_SPEED × BULLET_LIFETIME = player max) |
-| Fire rate       | 1500 ms                                             |
-| Bullet speed    | 9 u/f (matches player)                              |
-| Score value     | 150 points                                          |
-| HP              | 1 hit                                               |
-| First wave      | Wave 4+ (20 % chance on wave 4, 15 % on wave 5+)   |
+| Fire rate       | 1500 ms                                                 |
+| Bullet speed    | 9 u/f (matches player)                                  |
+| Score value     | 150 points                                              |
+| HP              | 1 hit                                                   |
+| First wave      | Wave 4+ (20 % chance on wave 4, 15 % on wave 5+)        |
 
 **The boolean constraint:** at any given frame, the tank is in exactly one of two modes:
 

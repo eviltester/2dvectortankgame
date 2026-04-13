@@ -158,6 +158,9 @@ import {
   TACTICAL_ACCEL,
   TACTICAL_DECEL,
   CLR_TACTICAL,
+  SENSOR_SIZE,
+  SENSOR_DETECT_RANGE,
+  SENSOR_SCORE,
   MOVE_MODE_SMOOTHED,
 } from './constants.js';
 
@@ -1431,6 +1434,7 @@ class Radar {
     turrets = [],
     fuelDepots = [],
     powerups = [],
+    sensors = [],
     radarCfg = {},
     revealAll = false,
   ) {
@@ -1554,6 +1558,16 @@ class Radar {
       }
     }
 
+    // Sensors – only shown when triggered (orange pulsing dot)
+    for (const sensor of sensors) {
+      if (!sensor.alive || !sensor.triggered) continue;
+      const rx = RADAR_X + sensor.x * RADAR_SCALE_X;
+      const ry = RADAR_Y + sensor.y * RADAR_SCALE_Y;
+      noStroke();
+      fill(frameCount % 20 < 10 ? '#FF6600' : '#FF4444');
+      circle(rx, ry, 4);
+    }
+
     // Enemies – alerted ones blink orange, patrolling ones are dim red.
     // Stealth tanks are hidden unless show.stealthTanks is true.
     if (show.enemies) {
@@ -1674,6 +1688,90 @@ class HUD {
     noFill();
     rect(-9, -4, 18, 8);
     line(0, 0, 11, 0);
+    pop();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BURIED SENSOR – invisible until triggered, not shown on radar until triggered.
+// Detects player proximity → sounds alarm → alerts all enemies in section.
+// One bullet hit destroys it. Pulsing orange ring when active.
+// ═══════════════════════════════════════════════════════════════════════════
+class Sensor {
+  constructor(x, y, secCol, secRow) {
+    this.x = x;
+    this.y = y;
+    this.size = SENSOR_SIZE;
+    this.radius = SENSOR_SIZE;
+    this.section = { col: secCol, row: secRow };
+    this.alive = true;
+    this.triggered = false; // false = buried/hidden; true = alarming
+    this.value = SENSOR_SCORE;
+    this._nextAlertAt = 0; // millis timestamp — fires immediately on first trigger check
+  }
+
+  // Called each frame with the player position.
+  // Returns true when the alarm should broadcast (initial trigger + every 10 s while alive).
+  update(playerX, playerY) {
+    if (!this.alive) return false;
+    if (!this.triggered) {
+      const dx = playerX - this.x;
+      const dy = playerY - this.y;
+      if (dx * dx + dy * dy < SENSOR_DETECT_RANGE * SENSOR_DETECT_RANGE) {
+        this.triggered = true;
+        this._nextAlertAt = millis(); // broadcast immediately this frame
+      }
+    }
+    if (this.triggered && millis() >= this._nextAlertAt) {
+      this._nextAlertAt = millis() + 10000; // schedule next broadcast in 10 s
+      return true;
+    }
+    return false;
+  }
+
+  // One hit destroys it.
+  hit() {
+    this.alive = false;
+    return true;
+  }
+
+  draw() {
+    if (!this.alive) return;
+
+    if (!this.triggered) {
+      // Buried: faint ground-disturb mark — subtle hint for alert players
+      push();
+      translate(this.x, this.y);
+      stroke(60, 30, 0, 40);
+      strokeWeight(0.8);
+      noFill();
+      circle(0, 0, this.size * 1.6);
+      pop();
+      return;
+    }
+
+    // Triggered: pulsing orange ring + crosshair
+    const pulse = (Math.sin(frameCount * 0.2) + 1) / 2;
+    const alpha = Math.floor(120 + pulse * 135);
+    push();
+    translate(this.x, this.y);
+
+    // Outer detection-range ring (faint)
+    stroke(255, 102, 0, Math.floor(alpha * 0.35));
+    strokeWeight(0.8);
+    noFill();
+    circle(0, 0, SENSOR_DETECT_RANGE * 2);
+
+    // Body ring
+    stroke(255, 102, 0, alpha);
+    strokeWeight(1.5);
+    circle(0, 0, this.size * 2);
+
+    // Crosshair
+    strokeWeight(1);
+    const hs = this.size * 0.7;
+    line(-hs, 0, hs, 0);
+    line(0, -hs, 0, hs);
     pop();
   }
 }
@@ -2383,7 +2481,10 @@ class RotatingTurretTank extends Enemy {
     // Step 2: Turret rotation — every frame, independent of body movement
     const targetRel = normaliseAngle(angleToPlayer - this.angle);
     const turretDiff = this._angleDiff(this.turretAngle, targetRel);
-    this.turretAngle += Math.max(-ROTTURRET_TURRET_ROT_SPEED, Math.min(ROTTURRET_TURRET_ROT_SPEED, turretDiff));
+    this.turretAngle += Math.max(
+      -ROTTURRET_TURRET_ROT_SPEED,
+      Math.min(ROTTURRET_TURRET_ROT_SPEED, turretDiff),
+    );
     this.turretAngle = normaliseAngle(this.turretAngle);
 
     // Step 3: Fire when turret (not body) is aligned with player
@@ -2468,8 +2569,18 @@ class RotatingTurretTank extends Enemy {
       strokeWeight(0.6);
       noFill();
       const len = Math.min(this.fovRange, 260);
-      line(0, 0, Math.cos(this.angle - this.fovAngle) * len, Math.sin(this.angle - this.fovAngle) * len);
-      line(0, 0, Math.cos(this.angle + this.fovAngle) * len, Math.sin(this.angle + this.fovAngle) * len);
+      line(
+        0,
+        0,
+        Math.cos(this.angle - this.fovAngle) * len,
+        Math.sin(this.angle - this.fovAngle) * len,
+      );
+      line(
+        0,
+        0,
+        Math.cos(this.angle + this.fovAngle) * len,
+        Math.sin(this.angle + this.fovAngle) * len,
+      );
       arc(0, 0, len * 2, len * 2, this.angle - this.fovAngle, this.angle + this.fovAngle);
       pop();
     }
@@ -2570,7 +2681,10 @@ class TacticalTank extends Enemy {
       // Rotate turret toward player
       const targetRel = normaliseAngle(angleToPlayer - this.angle);
       const turretDiff = this._angleDiff(this.turretAngle, targetRel);
-      this.turretAngle += Math.max(-TACTICAL_TURRET_ROT_SPEED, Math.min(TACTICAL_TURRET_ROT_SPEED, turretDiff));
+      this.turretAngle += Math.max(
+        -TACTICAL_TURRET_ROT_SPEED,
+        Math.min(TACTICAL_TURRET_ROT_SPEED, turretDiff),
+      );
       this.turretAngle = normaliseAngle(this.turretAngle);
 
       // Fire when aligned
@@ -2653,8 +2767,18 @@ class TacticalTank extends Enemy {
       strokeWeight(0.6);
       noFill();
       const len = Math.min(this.fovRange, 260);
-      line(0, 0, Math.cos(this.angle - this.fovAngle) * len, Math.sin(this.angle - this.fovAngle) * len);
-      line(0, 0, Math.cos(this.angle + this.fovAngle) * len, Math.sin(this.angle + this.fovAngle) * len);
+      line(
+        0,
+        0,
+        Math.cos(this.angle - this.fovAngle) * len,
+        Math.sin(this.angle - this.fovAngle) * len,
+      );
+      line(
+        0,
+        0,
+        Math.cos(this.angle + this.fovAngle) * len,
+        Math.sin(this.angle + this.fovAngle) * len,
+      );
       arc(0, 0, len * 2, len * 2, this.angle - this.fovAngle, this.angle + this.fovAngle);
       pop();
     }
@@ -2705,4 +2829,5 @@ export {
   StealthTank,
   RotatingTurretTank,
   TacticalTank,
+  Sensor,
 };

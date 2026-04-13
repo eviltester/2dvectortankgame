@@ -39,9 +39,13 @@ import {
   MINE_COUNT,
   MINE_SIZE,
   MINE_PROXIMITY_R,
+  SENSOR_COUNT,
+  SENSOR_SIZE,
+  SENSOR_DETECT_RANGE,
   TURRET_SIZE,
   MINE_BLAST_R,
   CLR_MINE,
+  CLR_SENSOR,
   BOSS_WAVE_INTERVAL,
   BOSS_SIZE,
   ENEMY_SIZE,
@@ -92,6 +96,7 @@ import {
   StealthTank,
   RotatingTurretTank,
   TacticalTank,
+  Sensor,
 } from './classes.js';
 import {
   circlesOverlap,
@@ -127,6 +132,7 @@ let enemyBullets = [];
 let obstacles = [];
 let bunkers = [];
 let mines = [];
+let sensors = [];
 let craters = [];
 let fuelDepots = [];
 let particles = [];
@@ -650,6 +656,17 @@ const _ATTRACT_ITEMS = [
     create: (cx, cy) => new Mine(cx, cy),
   },
   {
+    key: 'sensor',
+    title: 'BURIED SENSOR',
+    desc1: 'Hidden underground. Get too close and',
+    desc2: 'it sounds the alarm — alerting nearby enemies.',
+    create: (cx, cy) => {
+      const s = new Sensor(cx, cy, 0, 0);
+      s.triggered = true; // show active state in attract mode
+      return s;
+    },
+  },
+  {
     key: 'shield',
     title: 'SHIELD',
     desc1: 'Absorbs one bullet hit completely.',
@@ -870,9 +887,9 @@ function _drawAttractMode() {
   }
 
   // Panel geometry
-  const px = 240;
+  const px = 220;
   const py = 240;
-  const pw = 320;
+  const pw = 360;
   const ph = 190;
 
   push();
@@ -1013,6 +1030,7 @@ function drawPlaying() {
   enemyBullets = enemyBullets.filter((b) => b.alive);
   particles = particles.filter((particle) => particle.alive);
   mines = mines.filter((mine) => mine.alive);
+  sensors = sensors.filter((s) => s.alive);
   powerups = powerups.filter((p) => p.alive);
 
   // ── DRAW WORLD ────────────────────────────────────────────────────────────
@@ -1038,6 +1056,11 @@ function drawPlaying() {
   // Mines (frustum culled)
   for (const mine of mines) {
     if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
+  }
+
+  // Sensors (frustum culled; triggered sensors show detection ring)
+  for (const sensor of sensors) {
+    if (camera.isVisible(sensor.x, sensor.y, SENSOR_DETECT_RANGE)) sensor.draw();
   }
 
   // Fuel depots (frustum culled)
@@ -1084,6 +1107,7 @@ function drawPlaying() {
     turrets,
     fuelDepots,
     powerups,
+    sensors,
     _waveConfig.radarConfig,
     puActive(PU_RADAR),
   );
@@ -1163,6 +1187,9 @@ function drawWaveClear() {
     for (const mine of mines) {
       if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
     }
+    for (const sensor of sensors) {
+      if (camera.isVisible(sensor.x, sensor.y, SENSOR_DETECT_RANGE)) sensor.draw();
+    }
     for (const t of turrets) {
       if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
     }
@@ -1177,6 +1204,7 @@ function drawWaveClear() {
       turrets,
       fuelDepots,
       powerups,
+      sensors,
       _waveConfig.radarConfig,
       puActive(PU_RADAR),
     );
@@ -1239,6 +1267,9 @@ function drawDead() {
   for (const mine of mines) {
     if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
   }
+  for (const sensor of sensors) {
+    if (camera.isVisible(sensor.x, sensor.y, SENSOR_DETECT_RANGE)) sensor.draw();
+  }
   for (const t of turrets) {
     if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
   }
@@ -1262,6 +1293,7 @@ function drawDead() {
     turrets,
     fuelDepots,
     powerups,
+    sensors,
     _waveConfig.radarConfig,
     puActive(PU_RADAR),
   );
@@ -1319,6 +1351,9 @@ function drawGameOver() {
   }
   for (const mine of mines) {
     if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
+  }
+  for (const sensor of sensors) {
+    if (camera.isVisible(sensor.x, sensor.y, SENSOR_DETECT_RANGE)) sensor.draw();
   }
   for (const t of turrets) {
     if (t.alive && camera.isVisible(t.x, t.y, t.size * 2)) t.draw();
@@ -1452,6 +1487,21 @@ function handleCollisions() {
         } else {
           spawnSpark(b.x, b.y);
         }
+        break;
+      }
+    }
+  }
+
+  // 1c. Player bullets vs sensors — one hit destroys; awards score
+  for (const b of playerBullets) {
+    if (!b.alive) continue;
+    for (const sensor of sensors) {
+      if (!sensor.alive) continue;
+      if (circlesOverlap(b.x, b.y, 4, sensor.x, sensor.y, sensor.radius)) {
+        b.alive = false;
+        sensor.hit();
+        player.score += sensor.value;
+        spawnExplosion(sensor.x, sensor.y, CLR_SENSOR, 3);
         break;
       }
     }
@@ -1609,6 +1659,22 @@ function handleCollisions() {
     pushApart(player, t);
     for (const e of enemies) {
       if (e.alive) pushApart(e, t);
+    }
+  }
+
+  // 10a. Sensors — detect player proximity, periodic alarm, push-apart
+  for (const sensor of sensors) {
+    if (!sensor.alive) continue;
+    // Only the player triggers a sensor; enemies pass through conceptually but are blocked physically
+    const shouldAlarm = player.alive ? sensor.update(player.x, player.y) : false;
+    if (shouldAlarm) {
+      alertSectionsOverlappingCircle(sensor.x, sensor.y, SENSOR_DETECT_RANGE);
+      sound.sensorAlarm();
+    }
+    // Solid obstacle — push player and all enemies away
+    pushApart(player, sensor);
+    for (const e of enemies) {
+      if (e.alive) pushApart(e, sensor);
     }
   }
 
@@ -2141,6 +2207,31 @@ function alertEnemiesInSection(x, y) {
   }
 }
 
+// Alert every section whose rectangle overlaps the given circle (for sensor alarms).
+function alertSectionsOverlappingCircle(cx, cy, r) {
+  for (let col = 0; col < SECTION_COLS; col++) {
+    for (let row = 0; row < SECTION_ROWS; row++) {
+      const rx1 = col * SECTION_W;
+      const ry1 = row * SECTION_H;
+      const rx2 = rx1 + SECTION_W;
+      const ry2 = ry1 + SECTION_H;
+      // Closest point on section rectangle to circle centre
+      const closestX = Math.max(rx1, Math.min(cx, rx2));
+      const closestY = Math.max(ry1, Math.min(cy, ry2));
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      if (dx * dx + dy * dy <= r * r) {
+        for (const e of enemies) {
+          if (e.alive && e.section.col === col && e.section.row === row) e.alert(cx, cy);
+        }
+        for (const b of bunkers) {
+          if (b.alive && b.section.col === col && b.section.row === row) b.triggerAlert();
+        }
+      }
+    }
+  }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // WAVE / ENEMY SPAWNING
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2415,6 +2506,65 @@ function generateMines() {
   return arr;
 }
 
+function generateSensors() {
+  const arr = [];
+  const margin = OBSTACLE_SPAWN_MARGIN;
+  const SELF_CLEARANCE = SENSOR_DETECT_RANGE * 1.5; // keep sensors spread apart
+  const MINE_CLEARANCE = MINE_SIZE + SENSOR_SIZE + 20;
+  const TURRET_CLEARANCE = TURRET_SIZE + SENSOR_SIZE + 20;
+  let attempts = 0;
+  while (arr.length < SENSOR_COUNT && attempts < SENSOR_COUNT * 40) {
+    attempts++;
+    const x = random(margin, WORLD_W - margin);
+    const y = random(margin, WORLD_H - margin);
+
+    // Keep player start zone clear
+    const dxC = x - WORLD_W / 2;
+    const dyC = y - WORLD_H / 2;
+    if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
+
+    // Keep clear of bunkers
+    if (isNearAnyCircle(x, y, bunkers, 80)) continue;
+
+    // Keep clear of obstacles
+    const nearObstacle = obstacles.some((o) => {
+      const dx = x - o.x;
+      const dy = y - o.y;
+      return dx * dx + dy * dy < (OBSTACLE_MAX_SIZE + SENSOR_SIZE) ** 2;
+    });
+    if (nearObstacle) continue;
+
+    // Keep clear of turrets
+    const nearTurret = turrets.some((t) => {
+      const dx = x - t.x;
+      const dy = y - t.y;
+      return dx * dx + dy * dy < TURRET_CLEARANCE * TURRET_CLEARANCE;
+    });
+    if (nearTurret) continue;
+
+    // Keep clear of mines
+    const nearMine = mines.some((m) => {
+      const dx = x - m.x;
+      const dy = y - m.y;
+      return dx * dx + dy * dy < MINE_CLEARANCE * MINE_CLEARANCE;
+    });
+    if (nearMine) continue;
+
+    // Keep sensors spread apart
+    const nearSelf = arr.some((s) => {
+      const dx = x - s.x;
+      const dy = y - s.y;
+      return dx * dx + dy * dy < SELF_CLEARANCE * SELF_CLEARANCE;
+    });
+    if (nearSelf) continue;
+
+    const secCol = Math.floor((x / WORLD_W) * SECTION_COLS);
+    const secRow = Math.floor((y / WORLD_H) * SECTION_ROWS);
+    arr.push(new Sensor(x, y, secCol, secRow));
+  }
+  return arr;
+}
+
 function generateFuelDepots() {
   const arr = [];
   const margin = OBSTACLE_SPAWN_MARGIN + 100;
@@ -2498,6 +2648,7 @@ function initGame(startWave = 1) {
   obstacles = generateObstacles();
   turrets = generateTurrets(); // called after obstacles so placement can avoid them
   mines = generateMines(); // called after obstacles so placement can avoid them
+  sensors = generateSensors(); // placed after mines
   fuelDepots = generateFuelDepots(); // placed after obstacles
   camera.follow(player.x, player.y);
   camera.zoom = 1.0;

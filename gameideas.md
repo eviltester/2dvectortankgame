@@ -18,8 +18,9 @@
   - when in alert the enemies know exactly where player is (current)
   - when in alert the enemies know where the player was when the alert was triggered (this should be the default) and then they try and find the player from there (hunting mode), but unless they see the player they don't know where he is, if they don't see the player after some time (like current) then they should give up and go back to patrolling
 
-- configurable screen sizes
+- more intelligent tanks - they should be aware of mines and avoid them, unless they are in alert mode in which case there is a 50% chance (configurable per level) that they do not avoid mines
 
+- configurable screen sizes
 
 - add animation on front screen - tanks moving around in background and turrents and mines, respawn tanks if they die
 
@@ -31,7 +32,7 @@
   - [x] tanks with fixed turret
   - [x] x tanks with rotation turrets - these are slower and do not shoot as far as player
   - [x] normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player) - tactical tank
-  - sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible until they detect player
+  - [] buried sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible, or shown on radar, until they detect player and sound the alarm
   - helicopters or drones to 'find' player and alert tanks - once spotted they let the tanks know where the player was and tanks go to that position
 
 - [x] upgrades after wave - cost score - in a 'shop'
@@ -46,12 +47,11 @@
 
 - have selectable weapons rather than just pickup instant power-ups
 - different game modes
-   - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one
-   - campaign mode with levels which have defined objectives and start/end messages on levels, stealth levels with bonus points for not being detected etc.
-   - different level sizes, some too small for the number of enemies, too big would be boring if not enough enemies
-   - capture the flag
-   - defend your base
-   - rpg mode where you can level up the tank
-   - arcade mode where you gradually become stronger unless you die then your weapons reset
-   - enemy waves - arcade style levels - kill everything - e.g. all rotation, all fixed, all stealth, etc.
-
+  - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one
+  - campaign mode with levels which have defined objectives and start/end messages on levels, stealth levels with bonus points for not being detected etc.
+  - different level sizes, some too small for the number of enemies, too big would be boring if not enough enemies
+  - capture the flag
+  - defend your base
+  - rpg mode where you can level up the tank
+  - arcade mode where you gradually become stronger unless you die then your weapons reset
+  - enemy waves - arcade style levels - kill everything - e.g. all rotation, all fixed, all stealth, etc.
