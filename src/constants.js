@@ -114,6 +114,10 @@ export const STATE_DEAD = 'dead';
 export const STATE_GAMEOVER = 'gameover';
 export const STATE_CONTROLS = 'controls'; // control mode selection screen
 
+// ── Enemy mine awareness ──────────────────────────────────────────────────────
+export const ENEMY_MINE_AWARE = true; // intelligent mine avoidance (default on)
+export const ENEMY_MINE_AVOID_R = 120; // lookahead radius for mine detection (world units)
+
 // ── Enemy AI states ───────────────────────────────────────────────────────────
 export const AI_PATROL = 'patrol'; // waypoint patrol within section
 export const AI_ENGAGE = 'engage'; // hunting/engaging the player

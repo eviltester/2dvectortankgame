@@ -18,7 +18,9 @@
   - when in alert the enemies know exactly where player is (current)
   - when in alert the enemies know where the player was when the alert was triggered (this should be the default) and then they try and find the player from there (hunting mode), but unless they see the player they don't know where he is, if they don't see the player after some time (like current) then they should give up and go back to patrolling
 
-- more intelligent tanks - they should be aware of mines and avoid them, unless they are in alert mode in which case there is a 50% chance (configurable per level) that they do not avoid mines
+- [x] more intelligent tanks - at the moment tanks seem to wander over mines. have a config setting for more intellgent tanks - when they are intelligent they should be aware of mines and avoid them, unless they are in alert mode in which case there is a 50% chance (configurable per level) that they do not avoid mines
+
+- pyramids and pillars should take more hits if they are bigger and less if smaller. Have 5 diameter sizes of pyramid and pillar to choose from.
 
 - configurable screen sizes
 

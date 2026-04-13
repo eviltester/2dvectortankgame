@@ -989,6 +989,8 @@ function drawPlaying() {
   camera.follow(player.x, player.y);
 
   for (const e of enemies) {
+    e._mines = mines;
+    e._mineAvoidChance = _waveConfig.mineAvoidChance;
     const fired = e.update(player, enemyBullets);
     if (fired) {
       alertEnemiesInSection(e.x, e.y);
@@ -1237,6 +1239,8 @@ function drawWaveClear() {
 function drawDead() {
   // World keeps updating so the scene stays alive during the death pause
   for (const e of enemies) {
+    e._mines = mines;
+    e._mineAvoidChance = _waveConfig.mineAvoidChance;
     const fired = e.update(player, enemyBullets);
     if (fired) alertEnemiesInSection(e.x, e.y);
   }
@@ -1318,6 +1322,8 @@ function drawGameOver() {
   _enemySoundsThisFrame = 0;
   // World keeps updating in the background — enemies patrol while overlay is shown
   for (const e of enemies) {
+    e._mines = mines;
+    e._mineAvoidChance = _waveConfig.mineAvoidChance;
     const fired = e.update(player, enemyBullets);
     if (fired) {
       if (
@@ -2240,6 +2246,8 @@ function _getWaveConfig(waveNum) {
   void waveNum; // reserved for future per-wave overrides
   return {
     enemyBulletsDestroyScenery: true,
+    // Probability an alerted tank still avoids mines (0 = always reckless, 1 = always cautious).
+    mineAvoidChance: 0.5,
     // Radar visibility config — which categories appear on the minimap.
     // powerups and stealthTanks are hidden by default; collect RADAR SWEEP to reveal.
     radarConfig: {

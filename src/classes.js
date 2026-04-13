@@ -43,6 +43,8 @@ import {
   ENEMY_ALERT_DURATION_MS,
   ENEMY_ALERT_TRACK_MODE,
   ENEMY_ALERT_TRACK_OMNISCIENT,
+  ENEMY_MINE_AWARE,
+  ENEMY_MINE_AVOID_R,
   ENEMY_MOVE_MODE,
   ENEMY_ACCEL,
   ENEMY_DECEL,
@@ -451,6 +453,11 @@ class Enemy extends Tank {
     // Initial patrol waypoint inside own section
     this.waypointX = this._randomInSection('x');
     this.waypointY = this._randomInSection('y');
+
+    // Mine avoidance — set each frame by game.js before update()
+    this._mines = [];
+    this._mineAvoidChance = 0.5; // probability alerted tank still avoids mines
+    this._reckless = false; // true = this alert period the tank ignores mines
   }
 
   // Called when this enemy is hit by a player bullet. Returns true if destroyed.
@@ -461,9 +468,42 @@ class Enemy extends Tank {
 
   // Called by game.js when the player fires in this enemy's section.
   alert(playerX = this.huntTargetX, playerY = this.huntTargetY) {
+    const wasAlerted = this.isAlerted();
     this.alertedUntil = millis() + ENEMY_ALERT_DURATION_MS;
     this.huntTargetX = playerX;
     this.huntTargetY = playerY;
+    // Roll recklessness once per NEW alert (not on timer extensions while already alerted)
+    if (!wasAlerted) {
+      this._reckless = ENEMY_MINE_AWARE && Math.random() > this._mineAvoidChance;
+    }
+  }
+
+  // Returns desiredAngle blended with mine repulsion.
+  // Returns original angle unchanged when: mine awareness is off, no mines nearby,
+  // or the tank is alerted and rolled reckless this alert period.
+  _mineAwareness(desiredAngle) {
+    if (!ENEMY_MINE_AWARE) return desiredAngle;
+    if (!this._mines || this._mines.length === 0) return desiredAngle;
+    if (this.isAlerted() && this._reckless) return desiredAngle;
+
+    const R = ENEMY_MINE_AVOID_R;
+    let repX = 0;
+    let repY = 0;
+    for (const mine of this._mines) {
+      if (!mine.alive) continue;
+      const dx = this.x - mine.x;
+      const dy = this.y - mine.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < R * R && distSq > 0) {
+        const dist = Math.sqrt(distSq);
+        const strength = (R - dist) / R;
+        repX += (dx / dist) * strength;
+        repY += (dy / dist) * strength;
+      }
+    }
+    if (repX === 0 && repY === 0) return desiredAngle;
+    // Blend repulsion with desired direction — repulsion wins when close
+    return Math.atan2(Math.sin(desiredAngle) + repY, Math.cos(desiredAngle) + repX);
   }
 
   isAlerted() {
@@ -518,7 +558,7 @@ class Enemy extends Tank {
       this.waypointY = this._randomInSection('y');
       this.moveTowardVelocity(0, 0);
     } else {
-      this._rotateToward(Math.atan2(wdy, wdx), ENEMY_ROT_SPEED * 1.4);
+      this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), ENEMY_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
         Math.cos(this.angle) * ENEMY_SPEED * 0.85,
         Math.sin(this.angle) * ENEMY_SPEED * 0.85,
@@ -530,7 +570,7 @@ class Enemy extends Tank {
   _doEngage(dist, angleToTarget, bullets, canSeePlayer) {
     if (dist > ENEMY_FIRE_RANGE) {
       // Close the gap
-      this._rotateToward(angleToTarget, ENEMY_ROT_SPEED * 1.3);
+      this._rotateToward(this._mineAwareness(angleToTarget), ENEMY_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
         Math.cos(this.angle) * ENEMY_SPEED,
         Math.sin(this.angle) * ENEMY_SPEED,
@@ -538,7 +578,7 @@ class Enemy extends Tank {
       return false;
     } else {
       // Aim and strafe
-      this._rotateToward(angleToTarget, ENEMY_ROT_SPEED * 1.1);
+      this._rotateToward(this._mineAwareness(angleToTarget), ENEMY_ROT_SPEED * 1.1);
       const ideal = ENEMY_FIRE_RANGE * 0.65;
       if (dist > ideal) {
         this.moveTowardVelocity(
@@ -648,7 +688,7 @@ class Scout extends Enemy {
       this.waypointY = this._randomInSection('y');
       this.moveTowardVelocity(0, 0);
     } else {
-      this._rotateToward(Math.atan2(wdy, wdx), SCOUT_ROT_SPEED * 1.4);
+      this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), SCOUT_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
         Math.cos(this.angle) * SCOUT_SPEED * 0.85,
         Math.sin(this.angle) * SCOUT_SPEED * 0.85,
@@ -659,7 +699,7 @@ class Scout extends Enemy {
   _doEngage(dist, angleToTarget, bullets, canSeePlayer) {
     const fireRange = ENEMY_FIRE_RANGE * 0.75;
     if (dist > fireRange) {
-      this._rotateToward(angleToTarget, SCOUT_ROT_SPEED * 1.3);
+      this._rotateToward(this._mineAwareness(angleToTarget), SCOUT_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
         Math.cos(this.angle) * SCOUT_SPEED,
         Math.sin(this.angle) * SCOUT_SPEED,
@@ -748,7 +788,7 @@ class HeavyTank extends Enemy {
       this.waypointY = this._randomInSection('y');
       this.moveTowardVelocity(0, 0);
     } else {
-      this._rotateToward(Math.atan2(wdy, wdx), HEAVY_ROT_SPEED * 1.4);
+      this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), HEAVY_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
         Math.cos(this.angle) * HEAVY_SPEED * 0.85,
         Math.sin(this.angle) * HEAVY_SPEED * 0.85,
@@ -758,7 +798,7 @@ class HeavyTank extends Enemy {
 
   _doEngage(dist, angleToTarget, bullets, canSeePlayer) {
     if (dist > ENEMY_FIRE_RANGE * 1.1) {
-      this._rotateToward(angleToTarget, HEAVY_ROT_SPEED * 1.3);
+      this._rotateToward(this._mineAwareness(angleToTarget), HEAVY_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
         Math.cos(this.angle) * HEAVY_SPEED,
         Math.sin(this.angle) * HEAVY_SPEED,
@@ -766,7 +806,7 @@ class HeavyTank extends Enemy {
       return false;
     }
     // Advance to optimal range, then fire spread
-    this._rotateToward(angleToTarget, HEAVY_ROT_SPEED * 1.1);
+    this._rotateToward(this._mineAwareness(angleToTarget), HEAVY_ROT_SPEED * 1.1);
     if (dist > ENEMY_FIRE_RANGE * 0.8) {
       this.moveTowardVelocity(
         Math.cos(angleToTarget) * HEAVY_SPEED * 0.9,
@@ -2376,7 +2416,7 @@ class StealthTank extends Enemy {
       this.waypointY = this._randomInSection('y');
       this.moveTowardVelocity(0, 0);
     } else {
-      this._rotateToward(Math.atan2(wdy, wdx), STEALTH_ROT_SPEED * 1.2);
+      this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), STEALTH_ROT_SPEED * 1.2);
       this.moveTowardVelocity(
         Math.cos(this.angle) * STEALTH_SPEED * 0.9,
         Math.sin(this.angle) * STEALTH_SPEED * 0.9,
@@ -2511,7 +2551,7 @@ class RotatingTurretTank extends Enemy {
       this.waypointY = this._randomInSection('y');
       this.moveTowardVelocity(0, 0);
     } else {
-      this._rotateToward(Math.atan2(wdy, wdx), ROTTURRET_ROT_SPEED * 1.4);
+      this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), ROTTURRET_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
         Math.cos(this.angle) * ROTTURRET_SPEED * 0.85,
         Math.sin(this.angle) * ROTTURRET_SPEED * 0.85,
@@ -2523,14 +2563,14 @@ class RotatingTurretTank extends Enemy {
   _doRTEngage(dist, angleToTarget) {
     if (dist > ROTTURRET_FIRE_RANGE) {
       // Close the gap
-      this._rotateToward(angleToTarget, ROTTURRET_ROT_SPEED * 1.3);
+      this._rotateToward(this._mineAwareness(angleToTarget), ROTTURRET_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
         Math.cos(this.angle) * ROTTURRET_SPEED,
         Math.sin(this.angle) * ROTTURRET_SPEED,
       );
     } else {
       // Maintain position — body faces travel direction, turret independently faces player
-      this._rotateToward(angleToTarget, ROTTURRET_ROT_SPEED * 1.1);
+      this._rotateToward(this._mineAwareness(angleToTarget), ROTTURRET_ROT_SPEED * 1.1);
       const ideal = ROTTURRET_FIRE_RANGE * 0.65;
       if (dist > ideal) {
         this.moveTowardVelocity(
@@ -2718,7 +2758,7 @@ class TacticalTank extends Enemy {
       this.waypointY = this._randomInSection('y');
       this.moveTowardVelocity(0, 0);
     } else {
-      this._rotateToward(Math.atan2(wdy, wdx), TACTICAL_ROT_SPEED * 1.4);
+      this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), TACTICAL_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
         Math.cos(this.angle) * TACTICAL_SPEED * 0.85,
         Math.sin(this.angle) * TACTICAL_SPEED * 0.85,
@@ -2729,14 +2769,14 @@ class TacticalTank extends Enemy {
   // Engage movement — close the gap or hold position for next aim opportunity.
   _doTacMove(dist, angleToTarget) {
     if (dist > TACTICAL_FIRE_RANGE) {
-      this._rotateToward(angleToTarget, TACTICAL_ROT_SPEED * 1.3);
+      this._rotateToward(this._mineAwareness(angleToTarget), TACTICAL_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
         Math.cos(this.angle) * TACTICAL_SPEED,
         Math.sin(this.angle) * TACTICAL_SPEED,
       );
     } else {
       // Already in range — reposition perpendicular to stay unpredictable
-      this._rotateToward(angleToTarget, TACTICAL_ROT_SPEED * 1.1);
+      this._rotateToward(this._mineAwareness(angleToTarget), TACTICAL_ROT_SPEED * 1.1);
       const perp = angleToTarget + Math.PI / 2;
       this.moveTowardVelocity(
         Math.cos(perp) * TACTICAL_SPEED * 0.6,
