@@ -85,7 +85,9 @@ export const OBSTACLE_MAX_SIZE = 45;
 export const OBSTACLE_TYPES = ['pyramid', 'pillar', 'rock'];
 export const OBSTACLE_SPAWN_MARGIN = 80;
 export const OBSTACLE_MIN_PLAYER_DIST = 200;
-export const OBSTACLE_HP = 3; // player bullet hits needed to destroy
+export const OBSTACLE_HP = 3; // hits to destroy rocks (fixed); also fallback
+// Pyramid & pillar: 5 discrete sizes, tier index + 1 = HP (smallest=1, largest=5)
+export const OBSTACLE_TIER_SIZES = [15, 23, 30, 38, 45];
 
 // ── Radar ─────────────────────────────────────────────────────────────────────
 export const RADAR_X = VIEWPORT_W - 115;

@@ -120,6 +120,7 @@ import {
   HEAVY_ACCEL,
   HEAVY_DECEL,
   OBSTACLE_HP,
+  OBSTACLE_TIER_SIZES,
   FUEL_DEPOT_SIZE,
   FUEL_DEPOT_MAX_FUEL,
   FUEL_DEPOT_HITS_TO_EXPLODE,
@@ -586,10 +587,10 @@ class Enemy extends Tank {
           Math.sin(angleToTarget) * ENEMY_SPEED * 0.9,
         );
       } else {
-        const perp = angleToTarget + Math.PI / 2;
+        // Too close — back away along facing axis (no strafing)
         this.moveTowardVelocity(
-          Math.cos(perp) * ENEMY_SPEED * 0.55,
-          Math.sin(perp) * ENEMY_SPEED * 0.55,
+          Math.cos(this.angle + Math.PI) * ENEMY_SPEED * 0.45,
+          Math.sin(this.angle + Math.PI) * ENEMY_SPEED * 0.45,
         );
       }
       if (canSeePlayer && Math.abs(this._angleDiff(this.angle, angleToTarget)) < ENEMY_FIRE_ARC) {
@@ -925,15 +926,14 @@ class Boss extends Tank {
       targetVx = Math.cos(this.angle) * speed;
       targetVy = Math.sin(this.angle) * speed;
     } else {
-      // Strafe
       const ideal = fireRange * 0.65;
       if (dist > ideal) {
         targetVx = Math.cos(angleToPlayer) * speed * 0.8;
         targetVy = Math.sin(angleToPlayer) * speed * 0.8;
       } else {
-        const perp = angleToPlayer + Math.PI / 2;
-        targetVx = Math.cos(perp) * speed * 0.6;
-        targetVy = Math.sin(perp) * speed * 0.6;
+        // Too close — back away along facing axis (no strafing)
+        targetVx = Math.cos(this.angle + Math.PI) * speed * 0.5;
+        targetVy = Math.sin(this.angle + Math.PI) * speed * 0.5;
       }
     }
     this.moveTowardVelocity(targetVx, targetVy);
@@ -1092,7 +1092,14 @@ class Obstacle {
     this.angle = random(TWO_PI);
     this.radius = size * 0.85;
     this.alive = true;
-    this.hp = OBSTACLE_HP;
+    // Pyramid and pillar: HP = size tier (1–5). Rock: fixed OBSTACLE_HP.
+    if (type === 'pyramid' || type === 'pillar') {
+      const tier = OBSTACLE_TIER_SIZES.indexOf(size);
+      this.hp = tier >= 0 ? tier + 1 : OBSTACLE_HP;
+    } else {
+      this.hp = OBSTACLE_HP;
+    }
+    this.maxHp = this.hp;
     this._hitFlash = 0;
     // Deterministic seed for rock shape
     this._seed = Math.floor(x * 0.07 + y * 0.13) % 997;
@@ -1119,7 +1126,7 @@ class Obstacle {
       this._hitFlash--;
     } else {
       // Dim progressively as HP is lost (full → 35 % base opacity)
-      const alpha = Math.floor(obstacleOpacity(this.hp, OBSTACLE_HP) * 255);
+      const alpha = Math.floor(obstacleOpacity(this.hp, this.maxHp) * 255);
       stroke(0, 170, 42, alpha);
     }
     strokeWeight(SW_OBSTACLE);
@@ -2578,10 +2585,10 @@ class RotatingTurretTank extends Enemy {
           Math.sin(angleToTarget) * ROTTURRET_SPEED * 0.9,
         );
       } else {
-        const perp = angleToTarget + Math.PI / 2;
+        // Too close — back away along facing axis (no strafing)
         this.moveTowardVelocity(
-          Math.cos(perp) * ROTTURRET_SPEED * 0.55,
-          Math.sin(perp) * ROTTURRET_SPEED * 0.55,
+          Math.cos(this.angle + Math.PI) * ROTTURRET_SPEED * 0.45,
+          Math.sin(this.angle + Math.PI) * ROTTURRET_SPEED * 0.45,
         );
       }
     }
@@ -2775,12 +2782,11 @@ class TacticalTank extends Enemy {
         Math.sin(this.angle) * TACTICAL_SPEED,
       );
     } else {
-      // Already in range — reposition perpendicular to stay unpredictable
+      // Already in range — back away along facing axis to maintain distance (no strafing)
       this._rotateToward(this._mineAwareness(angleToTarget), TACTICAL_ROT_SPEED * 1.1);
-      const perp = angleToTarget + Math.PI / 2;
       this.moveTowardVelocity(
-        Math.cos(perp) * TACTICAL_SPEED * 0.6,
-        Math.sin(perp) * TACTICAL_SPEED * 0.6,
+        Math.cos(this.angle + Math.PI) * TACTICAL_SPEED * 0.5,
+        Math.sin(this.angle + Math.PI) * TACTICAL_SPEED * 0.5,
       );
     }
   }

@@ -21,6 +21,7 @@ import {
   OBSTACLE_COUNT,
   OBSTACLE_MIN_SIZE,
   OBSTACLE_MAX_SIZE,
+  OBSTACLE_TIER_SIZES,
   OBSTACLE_TYPES,
   OBSTACLE_SPAWN_MARGIN,
   OBSTACLE_MIN_PLAYER_DIST,
@@ -705,15 +706,15 @@ const _ATTRACT_ITEMS = [
     key: 'pyramid',
     title: 'PYRAMID',
     desc1: 'Blocks movement and bullets.',
-    desc2: 'Three hits to destroy.',
-    create: (cx, cy) => new Obstacle(cx, cy, 'pyramid', 28),
+    desc2: 'Bigger = more hits to destroy  (1–5).',
+    create: (cx, cy) => new Obstacle(cx, cy, 'pyramid', 30),
   },
   {
     key: 'pillar',
     title: 'PILLAR',
     desc1: 'Blocks movement and bullets.',
-    desc2: 'Three hits to destroy.',
-    create: (cx, cy) => new Obstacle(cx, cy, 'pillar', 28),
+    desc2: 'Bigger = more hits to destroy  (1–5).',
+    create: (cx, cy) => new Obstacle(cx, cy, 'pillar', 30),
   },
   {
     key: 'rock',
@@ -2183,7 +2184,11 @@ function generateObstacles() {
     if (tooClose) continue;
 
     const type = random(OBSTACLE_TYPES);
-    const size = random(OBSTACLE_MIN_SIZE, OBSTACLE_MAX_SIZE);
+    // Pyramid and pillar use 5 discrete tier sizes (HP = tier); rock uses a random size.
+    const size =
+      type === 'pyramid' || type === 'pillar'
+        ? random(OBSTACLE_TIER_SIZES)
+        : random(OBSTACLE_MIN_SIZE, OBSTACLE_MAX_SIZE);
     obs.push(new Obstacle(x, y, type, size));
   }
   return obs;

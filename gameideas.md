@@ -20,7 +20,7 @@
 
 - [x] more intelligent tanks - at the moment tanks seem to wander over mines. have a config setting for more intellgent tanks - when they are intelligent they should be aware of mines and avoid them, unless they are in alert mode in which case there is a 50% chance (configurable per level) that they do not avoid mines
 
-- pyramids and pillars should take more hits if they are bigger and less if smaller. Have 5 diameter sizes of pyramid and pillar to choose from.
+- [] pyramids and pillars should take more hits if they are bigger and less if smaller. Have 5 diameter sizes of pyramid and pillar to choose from. 1 hit for smallest to destroy, 5 for largest.
 
 - configurable screen sizes
 
@@ -34,7 +34,7 @@
   - [x] tanks with fixed turret
   - [x] x tanks with rotation turrets - these are slower and do not shoot as far as player
   - [x] normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player) - tactical tank
-  - [] buried sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible, or shown on radar, until they detect player and sound the alarm
+  - [x] buried sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible, or shown on radar, until they detect player and sound the alarm
   - helicopters or drones to 'find' player and alert tanks - once spotted they let the tanks know where the player was and tanks go to that position
 
 - [x] upgrades after wave - cost score - in a 'shop'
