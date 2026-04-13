@@ -37,10 +37,14 @@ import {
   STATE_GAMEOVER,
   STATE_CONTROLS,
   MINE_COUNT,
+  MINE_SIZE,
   MINE_PROXIMITY_R,
+  TURRET_SIZE,
   MINE_BLAST_R,
   CLR_MINE,
   BOSS_WAVE_INTERVAL,
+  BOSS_SIZE,
+  ENEMY_SIZE,
   CLR_BOSS,
   TURRET_COUNT,
   CLR_TURRET,
@@ -1632,7 +1636,7 @@ function handleCollisions() {
     }
   }
 
-  // 11. Player picks up power-ups
+  // 11. Player picks up power-ups — only player can collect; enemies pass through
   if (player.alive) {
     let nearestDist = Infinity;
     for (const p of powerups) {
@@ -2156,8 +2160,21 @@ function spawnWave(waveNum) {
     } while (secCol === playerSec.col && secRow === playerSec.row && attempts < 20);
 
     const spawnMargin = 120;
-    const ex = secCol * SECTION_W + random(spawnMargin, SECTION_W - spawnMargin);
-    const ey = secRow * SECTION_H + random(spawnMargin, SECTION_H - spawnMargin);
+    // Find a position clear of mines (instant death) and solid fuel depots
+    const MINE_SAFE = MINE_SIZE + ENEMY_SIZE + 20;
+    const DEPOT_SAFE = FUEL_DEPOT_SIZE + ENEMY_SIZE + 10;
+    let ex, ey;
+    let posAttempts = 0;
+    do {
+      ex = secCol * SECTION_W + random(spawnMargin, SECTION_W - spawnMargin);
+      ey = secRow * SECTION_H + random(spawnMargin, SECTION_H - spawnMargin);
+      posAttempts++;
+      const onMine = mines.some((m) => (ex - m.x) ** 2 + (ey - m.y) ** 2 < MINE_SAFE ** 2);
+      const onDepot = fuelDepots.some(
+        (d) => d.alive && (ex - d.x) ** 2 + (ey - d.y) ** 2 < DEPOT_SAFE ** 2,
+      );
+      if (!onMine && !onDepot) break;
+    } while (posAttempts < 20);
 
     const etype = pickEnemyType(waveNum, Math.random());
     let e;
@@ -2181,8 +2198,20 @@ function spawnWave(waveNum) {
     const bossSecCol = (playerSec.col + Math.floor(SECTION_COLS / 2) + 1) % SECTION_COLS;
     const bossSecRow = (playerSec.row + Math.floor(SECTION_ROWS / 2) + 1) % SECTION_ROWS;
     const bossMargin = 200;
-    const bx = bossSecCol * SECTION_W + bossMargin + Math.random() * (SECTION_W - bossMargin * 2);
-    const by = bossSecRow * SECTION_H + bossMargin + Math.random() * (SECTION_H - bossMargin * 2);
+    let bx, by;
+    let bossAttempts = 0;
+    const BOSS_MINE_SAFE = MINE_SIZE + BOSS_SIZE + 20;
+    const BOSS_DEPOT_SAFE = FUEL_DEPOT_SIZE + BOSS_SIZE + 10;
+    do {
+      bx = bossSecCol * SECTION_W + bossMargin + Math.random() * (SECTION_W - bossMargin * 2);
+      by = bossSecRow * SECTION_H + bossMargin + Math.random() * (SECTION_H - bossMargin * 2);
+      bossAttempts++;
+      const onMine = mines.some((m) => (bx - m.x) ** 2 + (by - m.y) ** 2 < BOSS_MINE_SAFE ** 2);
+      const onDepot = fuelDepots.some(
+        (d) => d.alive && (bx - d.x) ** 2 + (by - d.y) ** 2 < BOSS_DEPOT_SAFE ** 2,
+      );
+      if (!onMine && !onDepot) break;
+    } while (bossAttempts < 20);
     enemies.push(new Boss(bx, by));
   }
 }
@@ -2226,6 +2255,22 @@ function spawnPowerups() {
 
     // Keep clear of bunkers
     if (isNearAnyCircle(x, y, bunkers, 100)) continue;
+
+    // Keep clear of turrets (powerup under a turret base is inaccessible)
+    const nearTurret = turrets.some((t) => {
+      const dx = x - t.x;
+      const dy = y - t.y;
+      return dx * dx + dy * dy < (TURRET_SIZE + PU_SIZE + 10) ** 2;
+    });
+    if (nearTurret) continue;
+
+    // Keep clear of mines (separate proximity warnings)
+    const nearMine = mines.some((m) => {
+      const dx = x - m.x;
+      const dy = y - m.y;
+      return dx * dx + dy * dy < (MINE_SIZE + PU_SIZE + 15) ** 2;
+    });
+    if (nearMine) continue;
 
     // Keep powerups spaced apart from each other
     const nearSelf = arr.some((p) => {
@@ -2286,8 +2331,10 @@ function generateMines() {
   const arr = [];
   const margin = OBSTACLE_SPAWN_MARGIN;
   const BUNKER_CLEARANCE = 60;
+  const TURRET_CLEARANCE = TURRET_SIZE + MINE_SIZE + 10; // no mine under a turret base
+  const SELF_CLEARANCE = MINE_SIZE * 5; // prevent clustering
   let attempts = 0;
-  while (arr.length < MINE_COUNT && attempts < MINE_COUNT * 20) {
+  while (arr.length < MINE_COUNT && attempts < MINE_COUNT * 30) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
     const y = random(margin, WORLD_H - margin);
@@ -2297,16 +2344,32 @@ function generateMines() {
     const dyC = y - WORLD_H / 2;
     if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
 
-    // Bases and mines should not overlap.
+    // Keep clear of bunkers
     if (isNearAnyCircle(x, y, bunkers, BUNKER_CLEARANCE)) continue;
 
-    // Don't place on top of existing obstacles
-    const tooClose = obstacles.some((o) => {
+    // Keep clear of obstacles
+    const nearObstacle = obstacles.some((o) => {
       const dx = x - o.x;
       const dy = y - o.y;
       return dx * dx + dy * dy < (OBSTACLE_MAX_SIZE * 2) ** 2;
     });
-    if (tooClose) continue;
+    if (nearObstacle) continue;
+
+    // Keep clear of turrets (turrets generated before mines)
+    const nearTurret = turrets.some((t) => {
+      const dx = x - t.x;
+      const dy = y - t.y;
+      return dx * dx + dy * dy < TURRET_CLEARANCE * TURRET_CLEARANCE;
+    });
+    if (nearTurret) continue;
+
+    // Keep mines spaced apart from each other
+    const nearSelf = arr.some((m) => {
+      const dx = x - m.x;
+      const dy = y - m.y;
+      return dx * dx + dy * dy < SELF_CLEARANCE * SELF_CLEARANCE;
+    });
+    if (nearSelf) continue;
 
     arr.push(new Mine(x, y));
   }
@@ -2316,8 +2379,11 @@ function generateMines() {
 function generateFuelDepots() {
   const arr = [];
   const margin = OBSTACLE_SPAWN_MARGIN + 100;
+  const TURRET_CLEARANCE = TURRET_SIZE + FUEL_DEPOT_SIZE + 20;
+  const MINE_CLEARANCE = MINE_SIZE + FUEL_DEPOT_SIZE + 20;
+  const SELF_CLEARANCE = FUEL_DEPOT_SIZE * 3;
   let attempts = 0;
-  while (arr.length < FUEL_DEPOT_COUNT && attempts < FUEL_DEPOT_COUNT * 30) {
+  while (arr.length < FUEL_DEPOT_COUNT && attempts < FUEL_DEPOT_COUNT * 50) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
     const y = random(margin, WORLD_H - margin);
@@ -2330,13 +2396,37 @@ function generateFuelDepots() {
     // Keep clear of bunkers
     if (isNearAnyCircle(x, y, bunkers, 150)) continue;
 
-    // Keep clear of existing obstacles
-    const tooClose = obstacles.some((o) => {
+    // Keep clear of obstacles
+    const nearObstacle = obstacles.some((o) => {
       const dx = x - o.x;
       const dy = y - o.y;
       return dx * dx + dy * dy < (OBSTACLE_MAX_SIZE * 3) ** 2;
     });
-    if (tooClose) continue;
+    if (nearObstacle) continue;
+
+    // Keep clear of turrets (generated before fuel depots)
+    const nearTurret = turrets.some((t) => {
+      const dx = x - t.x;
+      const dy = y - t.y;
+      return dx * dx + dy * dy < TURRET_CLEARANCE * TURRET_CLEARANCE;
+    });
+    if (nearTurret) continue;
+
+    // Keep clear of mines (generated before fuel depots)
+    const nearMine = mines.some((m) => {
+      const dx = x - m.x;
+      const dy = y - m.y;
+      return dx * dx + dy * dy < MINE_CLEARANCE * MINE_CLEARANCE;
+    });
+    if (nearMine) continue;
+
+    // Keep fuel depots spaced apart from each other
+    const nearSelf = arr.some((d) => {
+      const dx = x - d.x;
+      const dy = y - d.y;
+      return dx * dx + dy * dy < SELF_CLEARANCE * SELF_CLEARANCE;
+    });
+    if (nearSelf) continue;
 
     arr.push(new FuelDepot(x, y));
   }
