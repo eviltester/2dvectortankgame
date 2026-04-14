@@ -59,10 +59,6 @@ import {
   PU_RICOCHET,
   PU_NUKE,
   PU_RADAR,
-  PU_DURATION_RAPID,
-  PU_DURATION_SPEED,
-  PU_DURATION_RICOCHET,
-  PU_DURATION_RADAR,
   PU_COUNT,
   PU_SIZE,
   CLR_PU_RADAR,
@@ -2049,13 +2045,13 @@ function _activatePowerup(type) {
       pu.shield = true;
       break;
     case PU_RAPID:
-      pu.rapidUntil = millis() + PU_DURATION_RAPID;
+      pu.rapidUntil = millis() + random(20000, 60001);
       break;
     case PU_SPEED:
-      pu.speedUntil = millis() + PU_DURATION_SPEED;
+      pu.speedUntil = millis() + random(20000, 60001);
       break;
     case PU_RICOCHET:
-      pu.ricochetUntil = millis() + PU_DURATION_RICOCHET;
+      pu.ricochetUntil = millis() + random(20000, 60001);
       break;
     case PU_NUKE:
       // Kill all alive enemies and turrets in the player's current section.
@@ -2091,7 +2087,7 @@ function _activatePowerup(type) {
       camera.shake(12, 24);
       break;
     case PU_RADAR:
-      pu.radarUntil = millis() + PU_DURATION_RADAR;
+      pu.radarUntil = millis() + random(20000, 60001);
       break;
   }
 }
@@ -2137,8 +2133,13 @@ function spawnSpark(x, y) {
 // When a pyramid is destroyed, roll maxHp-in-25 chance to drop a random power-up.
 // Searches up to 20 random positions in a ring around the crater for a clear spot.
 function _tryDropPowerup(obstacle) {
-  if (obstacle.type !== 'pyramid') return;
-  if (random() >= obstacle.maxHp / 25) return;
+  if (obstacle.type === 'pyramid') {
+    if (random() >= obstacle.maxHp / 25) return;
+  } else if (obstacle.type === 'pillar') {
+    if (random() >= obstacle.maxHp / 50) return;
+  } else {
+    return;
+  }
 
   const r = PU_SIZE;
   for (let attempt = 0; attempt < 20; attempt++) {

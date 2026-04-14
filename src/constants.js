@@ -158,15 +158,13 @@ export const CLR_TURRET = '#FF4444'; // same red family as enemies
 
 // ── Power-ups ─────────────────────────────────────────────────────────────────
 export const PU_SHIELD = 'shield'; // absorbs one bullet hit
-export const PU_RAPID = 'rapid'; // fire rate ×3 for 10 s
-export const PU_SPEED = 'speed'; // speed ×1.5 for 8 s
-export const PU_RICOCHET = 'ricochet'; // bullets bounce once for 15 s
+export const PU_RAPID = 'rapid'; // fire rate ×3
+export const PU_SPEED = 'speed'; // speed ×1.5
+export const PU_RICOCHET = 'ricochet'; // bullets bounce once
 export const PU_NUKE = 'nuke'; // destroys enemies/turrets in player's current section
-export const PU_RADAR = 'radar'; // reveals all hidden items on radar for 15 s
-export const PU_DURATION_RAPID = 10000; // ms
-export const PU_DURATION_SPEED = 8000; // ms
-export const PU_DURATION_RICOCHET = 15000; // ms
-export const PU_DURATION_RADAR = 15000; // ms
+export const PU_RADAR = 'radar'; // reveals all hidden items on radar
+export const PU_DURATION_MIN = 20000; // ms — shortest possible power-up effect
+export const PU_DURATION_MAX = 60000; // ms — longest possible power-up effect
 export const PU_SIZE = 12; // radius for pickup and drawing
 export const PU_COUNT = 3; // spawned per wave
 export const CLR_PU_SHIELD = '#00FFFF'; // cyan

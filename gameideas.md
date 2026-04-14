@@ -12,7 +12,7 @@
 - [x] add instructions on screen - show each enemy and feature with explanation in sequences - animate show, reveal for 5 seconds, animate disappear, loop
 - [x] attract screen control (allow selecting with joypad and left/right to go through or back (instant appear, disappear))
 
-- [] zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)
+- [x] zoom playfield in/out show more or less detail (should be possible in game, mousewheel? 1/2? buttons on gamepad?)
 
 - [x] alert zoom in modes
   - when in alert the enemies know exactly where player is (current)
@@ -24,9 +24,12 @@
 
 - [x] pyramids might randomly generate a power up when destroyed (hitpoints chance in 25)
 
+- when player zooms out - enemies can see further - use zoom level as a factor in their range
+- [] power up duration time should be a random value from 20 to 60 seconds
+
 - configurable screen sizes
 
-- add animation on front screen - tanks moving around in background and turrents and mines, respawn tanks if they die
+- sound effects or music on front screen
 
 - multiple enemy types
   - [x] tower turrets
@@ -37,7 +40,7 @@
   - [x] x tanks with rotation turrets - these are slower and do not shoot as far as player
   - [x] normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player) - tactical tank
   - [x] buried sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible, or shown on radar, until they detect player and sound the alarm
-  - helicopters or drones to 'find' player and alert tanks - once spotted they let the tanks know where the player was and tanks go to that position
+
 
 - [x] upgrades after wave - cost score - in a 'shop'
 - [x] boss waves
