@@ -988,6 +988,7 @@ function drawPlaying() {
   for (const e of enemies) {
     e._mines = mines;
     e._mineAvoidChance = _waveConfig.mineAvoidChance;
+    e._zoomFactor = camera.zoom;
     const fired = e.update(player, enemyBullets);
     if (fired) {
       alertEnemiesInSection(e.x, e.y);
@@ -1238,6 +1239,7 @@ function drawDead() {
   for (const e of enemies) {
     e._mines = mines;
     e._mineAvoidChance = _waveConfig.mineAvoidChance;
+    e._zoomFactor = camera.zoom;
     const fired = e.update(player, enemyBullets);
     if (fired) alertEnemiesInSection(e.x, e.y);
   }
@@ -1321,6 +1323,7 @@ function drawGameOver() {
   for (const e of enemies) {
     e._mines = mines;
     e._mineAvoidChance = _waveConfig.mineAvoidChance;
+    e._zoomFactor = camera.zoom;
     const fired = e.update(player, enemyBullets);
     if (fired) {
       if (

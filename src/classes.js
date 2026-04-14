@@ -459,6 +459,9 @@ class Enemy extends Tank {
     this._mines = [];
     this._mineAvoidChance = 0.5; // probability alerted tank still avoids mines
     this._reckless = false; // true = this alert period the tank ignores mines
+
+    // Zoom scaling — set each frame by game.js before update()
+    this._zoomFactor = 1.0; // camera.zoom; <1 = zoomed out → enemies see further
   }
 
   // Called when this enemy is hit by a player bullet. Returns true if destroyed.
@@ -610,7 +613,8 @@ class Enemy extends Tank {
   // Returns true when the player falls inside this enemy's vision cone.
   // dist and angleToPlayer are pre-computed in update() and passed in.
   _canSeePlayer(dist, angleToPlayer) {
-    if (dist > this.fovRange) return false;
+    const effectiveRange = this.fovRange / this._zoomFactor;
+    if (dist > effectiveRange) return false;
     return Math.abs(this._angleDiff(this.angle, angleToPlayer)) < this.fovAngle;
   }
 

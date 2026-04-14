@@ -24,8 +24,8 @@
 
 - [x] pyramids might randomly generate a power up when destroyed (hitpoints chance in 25)
 
-- when player zooms out - enemies can see further - use zoom level as a factor in their range
-- [] power up duration time should be a random value from 20 to 60 seconds
+- [] when player zooms out - enemies can see further - use zoom level as a factor in their range
+- [x] power up duration time should be a random value from 20 to 60 seconds
 
 - configurable screen sizes
 
