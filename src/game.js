@@ -2939,7 +2939,30 @@ function _spawnPAPatrolEnemies(levelCfg) {
     const row = 0; // always row 0 — PA world has only 1 row
     const x = col * SECTION_W + random(200, SECTION_W - 200);
     const y = random(200, worldConfig.worldH - 200);
-    const e = spec.type === 'scout' ? new Scout(x, y, col, row) : new Enemy(x, y, col, row);
+    let e;
+    switch (spec.type) {
+      case 'scout':
+        e = new Scout(x, y, col, row);
+        break;
+      case 'heavy':
+        e = new HeavyTank(x, y, col, row);
+        break;
+      case 'stealth':
+        e = new StealthTank(x, y, col, row);
+        break;
+      case 'rotatingturret':
+        e = new RotatingTurretTank(x, y, col, row);
+        break;
+      case 'tactical':
+        e = new TacticalTank(x, y, col, row);
+        break;
+      case 'boss':
+        e = new Boss(x, y);
+        break;
+      default:
+        e = new Enemy(x, y, col, row);
+        break;
+    }
     arr.push(e);
   }
   return arr;

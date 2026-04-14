@@ -50,7 +50,14 @@
  *   // ── Pre-placed enemies ──────────────────────────────────────────────────
  *   preplacedEnemies {Array}  Enemies that exist at level start (not spawned by base).
  *     {
- *       type      {string}  'scout' | 'enemy' — tank class to instantiate.
+ *       type      {string}  Tank class to instantiate. One of:
+ *                             'enemy'          — standard tank (balanced speed/firepower)
+ *                             'scout'          — fast, lightly armoured, short-range patrol
+ *                             'heavy'          — slow, high-health tank with heavy firepower
+ *                             'stealth'        — low-visibility tank; hard to detect on radar
+ *                             'rotatingturret' — stationary turret with 360° rotating barrel
+ *                             'tactical'       — smart tank; uses cover and flanking manoeuvres
+ *                             'boss'           — large, heavily armoured boss unit
  *       sectorCol {number}  Column of the sector to place the enemy in.
  *     }
  *
@@ -114,13 +121,16 @@ export const PRACTICE_ARCADE_LEVELS = [
         secCol: 0,
         secRow: 0,
         maxTanks: 5,
-        spawnRules: [{ type: 'interval', intervalMs: 30000 }],
+        spawnRules: [{ type: 'interval', intervalMs: 10000 }],
         spawnCount: 1,
         spawnDelayMs: 0,
         destructible: false,
       },
     ],
-    preplacedEnemies: [],
+    preplacedEnemies: [
+      { type: 'scout', sectorCol: 0 },
+      { type: 'scout', sectorCol: 1 },
+    ],
     minesPerSector: 3,
     obstacles: [],
     powerups: [],
