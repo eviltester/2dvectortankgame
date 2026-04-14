@@ -51,6 +51,7 @@
 - multiple armies in different sectors
 - wave objectives - kill all enemies, take out the bunker, capture the flag
 
+- a DSL for creating Game modes with \* levels
 - have selectable weapons rather than just pickup instant power-ups
 - different game modes
   - multi-player arenas , with different tanks of different colours, spawning from bunkers - waves adding new mines and turrets, turrets of own colour would not shoot the tanks, but have some 'neutral' turrets that kill any one

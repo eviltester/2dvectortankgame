@@ -1,12 +1,11 @@
+import { worldConfig } from './worldConfig.js';
 import {
   WORLD_W,
-  WORLD_H,
   VIEWPORT_W,
   VIEWPORT_H,
   SECTION_W,
   SECTION_H,
   SECTION_COLS,
-  SECTION_ROWS,
   CLR_BG,
   CLR_PRIMARY,
   CLR_ENEMY,
@@ -37,6 +36,11 @@ import {
   STATE_DEAD,
   STATE_GAMEOVER,
   STATE_CONTROLS,
+  STATE_LEVELCLEAR,
+  GAMEMODE_WAVES,
+  GAMEMODE_PRACTICE,
+  LEVEL_CLEAR_DELAY,
+  PRACTICE_ARCADE_LEVELS,
   MINE_COUNT,
   MINE_SIZE,
   MINE_PROXIMITY_R,
@@ -108,7 +112,6 @@ import {
   pickEnemyType,
   sectionAt,
   isNearAnyCircle,
-  squareCanvasSize,
 } from './utils.js';
 import {
   enemyShotSoundTypeForShooter,
@@ -154,10 +157,13 @@ const keys = {
 const CTRL_FIXED = 'fixed';
 const CTRL_ROTATING = 'rotating';
 let controlMode = CTRL_ROTATING; // active scheme; set from controls screen
-// -1 = ATTRACT PANEL, 0 = START GAME, 1 = START ON WAVE, 2 = CONTROL MODE, 3 = FULL SCREEN
+// -1 = ATTRACT PANEL, 0 = START GAME, 1 = START ON WAVE, 2 = GAME MODE, 3 = CONTROL MODE, 4 = FULL SCREEN
 let _titleCursor = 0;
 let _controlCursor = 1; // 0 = FIXED TURRET, 1 = ROTATING TURRET (controls screen)
 let _startWave = 1; // wave number selected on title screen (1–10)
+let gameMode = GAMEMODE_WAVES; // active game mode — set from title screen
+let _paLevel = 1; // current Practice Arcade level (1-based)
+let levelClearTimer = 0; // countdown before space input accepted on level-clear screen
 
 // Tracks previous gamepad fire state for edge-detection (start/restart).
 let _prevGamepadFire = false;
@@ -266,10 +272,9 @@ let _lastScoreIsHigh = false; // true when the just-ended game made the table
 let _canvasEl = null;
 
 function _fitCanvasToWindow() {
-  if (!_canvasEl) return;
-  const side = squareCanvasSize(windowWidth, windowHeight);
-  _canvasEl.style('width', `${side}px`);
-  _canvasEl.style('height', `${side}px`);
+  // Canvas scaling is handled entirely by CSS (min(100vw, 100vh) in index.html).
+  // No JS pixel-size manipulation needed — the pixel buffer stays at VIEWPORT_W×H
+  // so background() always clears the full buffer without resize artifacts.
 }
 
 function _isFullscreen() {
@@ -293,19 +298,28 @@ function _toggleFullscreen() {
 }
 
 function _titleAdjust(dir) {
-  if (_titleCursor === 1) _startWave = Math.max(1, Math.min(10, _startWave + dir));
+  if (_titleCursor === 0) {
+    // Toggle game mode and clamp _startWave to the new mode's level count
+    gameMode = gameMode === GAMEMODE_WAVES ? GAMEMODE_PRACTICE : GAMEMODE_WAVES;
+    const maxLevel = gameMode === GAMEMODE_WAVES ? 10 : PRACTICE_ARCADE_LEVELS.length;
+    _startWave = Math.max(1, Math.min(maxLevel, _startWave));
+  }
+  if (_titleCursor === 1) {
+    const maxLevel = gameMode === GAMEMODE_WAVES ? 10 : PRACTICE_ARCADE_LEVELS.length;
+    _startWave = Math.max(1, Math.min(maxLevel, _startWave + dir));
+  }
   if (_titleCursor === 3) _setFullscreen(dir > 0);
 }
 
-// Title screen navigation helpers — handle 5-position cycle: -1 (attract), 0–3 (menu)
+// Title screen navigation helpers — handle 6-position cycle: -1 (attract), 0–4 (menu)
 function _titleNavUp() {
   if (_titleCursor === 0) _titleCursor = -1;
-  else if (_titleCursor === -1) _titleCursor = 3;
+  else if (_titleCursor === -1) _titleCursor = 4;
   else _titleCursor--;
   sound.menuMove();
 }
 function _titleNavDown() {
-  if (_titleCursor === 3) _titleCursor = -1;
+  if (_titleCursor === 4) _titleCursor = -1;
   else if (_titleCursor === -1) _titleCursor = 0;
   else _titleCursor++;
   sound.menuMove();
@@ -335,6 +349,9 @@ function _titleNavRight() {
 // p5 SETUP
 // ═══════════════════════════════════════════════════════════════════════════
 function setup() {
+  // Fix pixel buffer to exactly VIEWPORT dimensions — prevents HiDPI/Retina
+  // from creating a 2× buffer that can cause mismatched clears on resize.
+  pixelDensity(1);
   _canvasEl = createCanvas(VIEWPORT_W, VIEWPORT_H);
   _fitCanvasToWindow();
   camera = new Camera();
@@ -401,6 +418,9 @@ function draw() {
     case STATE_WAVECLEAR:
       drawWaveClear();
       break;
+    case STATE_LEVELCLEAR:
+      drawLevelClear();
+      break;
     case STATE_DEAD:
       drawDead();
       break;
@@ -429,19 +449,32 @@ function drawTitle() {
   textAlign(CENTER, CENTER);
   text('─────────────────────────────────', VIEWPORT_W / 2, VIEWPORT_H * 0.29);
 
-  // Main menu
+  // Main menu — all items sit below the attract panel (bottom ~y430)
+  // cursor: 0=GAME MODE  1=START ON WAVE/LEVEL  2=CONTROL MODE  3=FULL SCREEN  4=START GAME
   const cx = VIEWPORT_W * 0.2;
   textAlign(LEFT, CENTER);
-  const modeLabel = controlMode === CTRL_ROTATING ? 'ROTATING TURRET' : 'FIXED TURRET';
+  const ctrlLabel = controlMode === CTRL_ROTATING ? 'ROTATING TURRET' : 'FIXED TURRET';
+  const maxLevel = gameMode === GAMEMODE_WAVES ? 10 : PRACTICE_ARCADE_LEVELS.length;
   const waveLabel = _titleCursor === 1 ? `\u25c4 ${_startWave} \u25ba` : String(_startWave);
+  const waveLine =
+    gameMode === GAMEMODE_WAVES ? `START ON WAVE  ${waveLabel}` : `START ON LEVEL  ${waveLabel}`;
   const fullScreenLabel = _isFullscreen() ? 'YES' : 'NO';
+  const gameModeLabel = gameMode === GAMEMODE_WAVES ? 'WAVES' : 'PRACTICE ARCADE';
+  const gameModeArrows = _titleCursor === 0 ? `\u25c4 ${gameModeLabel} \u25ba` : gameModeLabel;
   const items = [
-    'START GAME',
-    `START ON WAVE  ${waveLabel}`,
-    `CONTROL MODE  \u2013  ${modeLabel}`,
+    `GAME MODE  \u2013  ${gameModeArrows}`,
+    waveLine,
+    `CONTROL MODE  \u2013  ${ctrlLabel}`,
     `FULL SCREEN  \u2013  ${fullScreenLabel}`,
+    'START GAME',
   ];
-  const itemY = [VIEWPORT_H * 0.57, VIEWPORT_H * 0.64, VIEWPORT_H * 0.71, VIEWPORT_H * 0.78];
+  const itemY = [
+    VIEWPORT_H * 0.565,
+    VIEWPORT_H * 0.635,
+    VIEWPORT_H * 0.705,
+    VIEWPORT_H * 0.775,
+    VIEWPORT_H * 0.845,
+  ];
 
   for (let i = 0; i < items.length; i++) {
     const sel = i === _titleCursor;
@@ -450,17 +483,29 @@ function drawTitle() {
     text(`${sel ? '>' : ' '}  ${items[i]}`, cx, itemY[i]);
   }
 
-  if (_titleCursor === 1) {
+  // Description / hint shown just below the selected item
+  if (_titleCursor === 0) {
+    const desc =
+      gameMode === GAMEMODE_WAVES
+        ? 'Increasing enemy waves \u2014 earn upgrades between waves'
+        : 'Structured levels \u2014 face fixed formations across 3 sectors';
     fill('#55AA55');
-    textSize(13);
+    textSize(12);
     textAlign(LEFT, CENTER);
-    text('\u2190 \u2192  ADJUST WAVE', cx + 20, VIEWPORT_H * 0.665);
+    text(`\u2190 \u2192  ${desc}`, cx + 20, VIEWPORT_H * 0.598);
+  }
+  if (_titleCursor === 1) {
+    const unit = gameMode === GAMEMODE_WAVES ? 'WAVE' : 'LEVEL';
+    fill('#55AA55');
+    textSize(12);
+    textAlign(LEFT, CENTER);
+    text(`\u2190 \u2192  SELECT START ${unit}   (1\u2013${maxLevel})`, cx + 20, VIEWPORT_H * 0.668);
   }
   if (_titleCursor === 3) {
     fill('#55AA55');
-    textSize(13);
+    textSize(12);
     textAlign(LEFT, CENTER);
-    text('\u2190 NO   \u2192 YES   SPACE TOGGLE', cx + 20, VIEWPORT_H * 0.803);
+    text('\u2190 NO   \u2192 YES   SPACE TOGGLE', cx + 20, VIEWPORT_H * 0.808);
   }
 
   textSize(13);
@@ -1158,12 +1203,18 @@ function drawPlaying() {
 
   const canSpawnMore = bunkers.some((b) => b.canSpawnMore());
   if (aliveEnemies.length === 0 && !canSpawnMore) {
-    wave++;
-    waveClearTimer = WAVE_CLEAR_DELAY;
-    _waveClearShopReady = false;
-    _shopCursor = 0;
-    gameState = STATE_WAVECLEAR;
-    sound.waveClear();
+    if (gameMode === GAMEMODE_PRACTICE) {
+      levelClearTimer = LEVEL_CLEAR_DELAY;
+      gameState = STATE_LEVELCLEAR;
+      sound.waveClear();
+    } else {
+      wave++;
+      waveClearTimer = WAVE_CLEAR_DELAY;
+      _waveClearShopReady = false;
+      _shopCursor = 0;
+      gameState = STATE_WAVECLEAR;
+      sound.waveClear();
+    }
   }
 }
 
@@ -1229,6 +1280,53 @@ function drawWaveClear() {
     hud.drawSmallCentreMessage(`WAVE ${wave - 1} COMPLETE  \u2014  UPGRADE YOUR TANK`, 14, 0.12);
     _drawShop();
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LEVEL CLEAR  (Practice Arcade only)
+// ═══════════════════════════════════════════════════════════════════════════
+function drawLevelClear() {
+  camera.begin();
+  drawGroundGrid();
+  for (const c of craters) {
+    if (camera.isVisible(c.x, c.y, c.radius)) c.draw();
+  }
+  for (const b of bunkers) {
+    if (camera.isVisible(b.x, b.y, b.size * 1.5)) b.draw();
+  }
+  for (const o of obstacles) {
+    if (camera.isVisible(o.x, o.y, o.size)) o.draw();
+  }
+  for (const mine of mines) {
+    if (camera.isVisible(mine.x, mine.y, mine.size * 2)) mine.draw();
+  }
+  camera.end();
+
+  hud.draw(player, _paLevel, 0);
+
+  push();
+  noStroke();
+  textFont('monospace');
+  textAlign(CENTER, CENTER);
+  fill(CLR_PRIMARY);
+  textSize(36);
+  text('LEVEL CLEAR', VIEWPORT_W / 2, VIEWPORT_H * 0.32);
+  fill('#55AA55');
+  textSize(18);
+  text(`LEVEL ${_paLevel} COMPLETE`, VIEWPORT_W / 2, VIEWPORT_H * 0.42);
+
+  const nextLevel = _paLevel + 1;
+  if (levelClearTimer <= 0 && frameCount % 50 < 32) {
+    textSize(14);
+    if (nextLevel <= PRACTICE_ARCADE_LEVELS.length) {
+      text('PRESS  SPACE  FOR  NEXT  LEVEL', VIEWPORT_W / 2, VIEWPORT_H * 0.58);
+    } else {
+      text('ALL LEVELS COMPLETE  \u2013  PRESS SPACE', VIEWPORT_W / 2, VIEWPORT_H * 0.58);
+    }
+  }
+  pop();
+
+  if (levelClearTimer > 0) levelClearTimer--;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1429,10 +1527,10 @@ function drawGroundGrid() {
 
   for (let gx = startX; gx <= endX; gx += GRID_SIZE) {
     const clampedX = Math.max(0, Math.min(WORLD_W, gx));
-    line(clampedX, 0, clampedX, WORLD_H);
+    line(clampedX, 0, clampedX, worldConfig.worldH);
   }
   for (let gy = startY; gy <= endY; gy += GRID_SIZE) {
-    const clampedY = Math.max(0, Math.min(WORLD_H, gy));
+    const clampedY = Math.max(0, Math.min(worldConfig.worldH, gy));
     line(0, clampedY, WORLD_W, clampedY);
   }
 
@@ -1440,9 +1538,9 @@ function drawGroundGrid() {
   stroke(CLR_SECTION[0], CLR_SECTION[1], CLR_SECTION[2]);
   strokeWeight(1.2);
   for (let col = 0; col <= SECTION_COLS; col++) {
-    line(col * SECTION_W, 0, col * SECTION_W, WORLD_H);
+    line(col * SECTION_W, 0, col * SECTION_W, worldConfig.worldH);
   }
-  for (let row = 0; row <= SECTION_ROWS; row++) {
+  for (let row = 0; row <= worldConfig.sectionRows; row++) {
     line(0, row * SECTION_H, WORLD_W, row * SECTION_H);
   }
 
@@ -1450,7 +1548,7 @@ function drawGroundGrid() {
   stroke(0, 160, 0);
   strokeWeight(2);
   noFill();
-  rect(0, 0, WORLD_W, WORLD_H);
+  rect(0, 0, WORLD_W, worldConfig.worldH);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2065,10 +2163,17 @@ function _activatePowerup(type) {
           SECTION_W,
           SECTION_H,
           SECTION_COLS,
-          SECTION_ROWS,
+          worldConfig.sectionRows,
         );
         const inPlayerSection = (obj) => {
-          const sec = sectionAt(obj.x, obj.y, SECTION_W, SECTION_H, SECTION_COLS, SECTION_ROWS);
+          const sec = sectionAt(
+            obj.x,
+            obj.y,
+            SECTION_W,
+            SECTION_H,
+            SECTION_COLS,
+            worldConfig.sectionRows,
+          );
           return sec.col === playerSec.col && sec.row === playerSec.row;
         };
 
@@ -2151,7 +2256,7 @@ function _tryDropPowerup(obstacle) {
     const x = obstacle.x + Math.cos(a) * d;
     const y = obstacle.y + Math.sin(a) * d;
     // Stay within world bounds
-    if (x < 0 || x > WORLD_W || y < 0 || y > WORLD_H) continue;
+    if (x < 0 || x > WORLD_W || y < 0 || y > worldConfig.worldH) continue;
     const clear =
       !craters.some((c) => circlesOverlap(x, y, r, c.x, c.y, c.radius)) &&
       !obstacles.some((o) => o.alive && circlesOverlap(x, y, r, o.x, o.y, o.radius)) &&
@@ -2201,11 +2306,11 @@ function generateObstacles() {
   while (obs.length < OBSTACLE_COUNT && attempts < OBSTACLE_COUNT * 12) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
-    const y = random(margin, WORLD_H - margin);
+    const y = random(margin, worldConfig.worldH - margin);
 
     // Keep player start zone clear
     const dxC = x - WORLD_W / 2;
-    const dyC = y - WORLD_H / 2;
+    const dyC = y - worldConfig.worldH / 2;
     if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
 
     // Keep base footprints clear of landscape features.
@@ -2236,7 +2341,7 @@ function generateObstacles() {
 function getSectionCoords(x, y) {
   return {
     col: Math.min(Math.floor(x / SECTION_W), SECTION_COLS - 1),
-    row: Math.min(Math.floor(y / SECTION_H), SECTION_ROWS - 1),
+    row: Math.min(Math.floor(y / SECTION_H), worldConfig.sectionRows - 1),
   };
 }
 
@@ -2257,7 +2362,7 @@ function alertEnemiesInSection(x, y) {
 // Alert every section whose rectangle overlaps the given circle (for sensor alarms).
 function alertSectionsOverlappingCircle(cx, cy, r) {
   for (let col = 0; col < SECTION_COLS; col++) {
-    for (let row = 0; row < SECTION_ROWS; row++) {
+    for (let row = 0; row < worldConfig.sectionRows; row++) {
       const rx1 = col * SECTION_W;
       const ry1 = row * SECTION_H;
       const rx2 = rx1 + SECTION_W;
@@ -2330,7 +2435,7 @@ function spawnWave(waveNum) {
     let attempts = 0;
     do {
       secCol = Math.floor(random(SECTION_COLS));
-      secRow = Math.floor(random(SECTION_ROWS));
+      secRow = Math.floor(random(worldConfig.sectionRows));
       attempts++;
     } while (secCol === playerSec.col && secRow === playerSec.row && attempts < 20);
 
@@ -2375,7 +2480,8 @@ function spawnWave(waveNum) {
   // Spawn the boss in a section opposite the player
   if (isBossWave) {
     const bossSecCol = (playerSec.col + Math.floor(SECTION_COLS / 2) + 1) % SECTION_COLS;
-    const bossSecRow = (playerSec.row + Math.floor(SECTION_ROWS / 2) + 1) % SECTION_ROWS;
+    const bossSecRow =
+      (playerSec.row + Math.floor(worldConfig.sectionRows / 2) + 1) % worldConfig.sectionRows;
     const bossMargin = 200;
     let bx, by;
     let bossAttempts = 0;
@@ -2409,11 +2515,11 @@ function spawnPowerups() {
   while (arr.length < PU_COUNT && attempts < PU_COUNT * 60) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
-    const y = random(margin, WORLD_H - margin);
+    const y = random(margin, worldConfig.worldH - margin);
 
     // Keep clear of player start
     const dxC = x - WORLD_W / 2;
-    const dyC = y - WORLD_H / 2;
+    const dyC = y - worldConfig.worldH / 2;
     if (dxC * dxC + dyC * dyC < 300 * 300) continue;
 
     // Keep clear of obstacles (powerup must be reachable by the player)
@@ -2476,11 +2582,11 @@ function generateTurrets() {
   while (arr.length < TURRET_COUNT && attempts < TURRET_COUNT * 30) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
-    const y = random(margin, WORLD_H - margin);
+    const y = random(margin, worldConfig.worldH - margin);
 
     // Keep player start zone clear
     const dxC = x - WORLD_W / 2;
-    const dyC = y - WORLD_H / 2;
+    const dyC = y - worldConfig.worldH / 2;
     if (dxC * dxC + dyC * dyC < 350 * 350) continue;
 
     // Don't stack on obstacles or other turrets
@@ -2516,11 +2622,11 @@ function generateMines() {
   while (arr.length < MINE_COUNT && attempts < MINE_COUNT * 30) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
-    const y = random(margin, WORLD_H - margin);
+    const y = random(margin, worldConfig.worldH - margin);
 
     // Keep player start zone clear
     const dxC = x - WORLD_W / 2;
-    const dyC = y - WORLD_H / 2;
+    const dyC = y - worldConfig.worldH / 2;
     if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
 
     // Keep clear of bunkers
@@ -2565,11 +2671,11 @@ function generateSensors() {
   while (arr.length < SENSOR_COUNT && attempts < SENSOR_COUNT * 40) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
-    const y = random(margin, WORLD_H - margin);
+    const y = random(margin, worldConfig.worldH - margin);
 
     // Keep player start zone clear
     const dxC = x - WORLD_W / 2;
-    const dyC = y - WORLD_H / 2;
+    const dyC = y - worldConfig.worldH / 2;
     if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
 
     // Keep clear of bunkers
@@ -2608,7 +2714,7 @@ function generateSensors() {
     if (nearSelf) continue;
 
     const secCol = Math.floor((x / WORLD_W) * SECTION_COLS);
-    const secRow = Math.floor((y / WORLD_H) * SECTION_ROWS);
+    const secRow = Math.floor((y / worldConfig.worldH) * worldConfig.sectionRows);
     arr.push(new Sensor(x, y, secCol, secRow));
   }
   return arr;
@@ -2624,11 +2730,11 @@ function generateFuelDepots() {
   while (arr.length < FUEL_DEPOT_COUNT && attempts < FUEL_DEPOT_COUNT * 50) {
     attempts++;
     const x = random(margin, WORLD_W - margin);
-    const y = random(margin, WORLD_H - margin);
+    const y = random(margin, worldConfig.worldH - margin);
 
     // Keep clear of player start
     const dxC = x - WORLD_W / 2;
-    const dyC = y - WORLD_H / 2;
+    const dyC = y - worldConfig.worldH / 2;
     if (dxC * dxC + dyC * dyC < OBSTACLE_MIN_PLAYER_DIST * OBSTACLE_MIN_PLAYER_DIST) continue;
 
     // Keep clear of bunkers
@@ -2684,6 +2790,9 @@ function triggerGameOver() {
 // INIT GAME
 // ═══════════════════════════════════════════════════════════════════════════
 function initGame(startWave = 1) {
+  // Waves mode: full 3×3 world
+  worldConfig.worldH = 6000;
+  worldConfig.sectionRows = 3;
   wave = startWave;
   particles = [];
   _waveClearShopReady = false;
@@ -2691,7 +2800,7 @@ function initGame(startWave = 1) {
   _startWave = 1;
   _highScores = loadHighScores(); // refresh cache on each new game
   _lastScoreIsHigh = false;
-  player = new Player(WORLD_W / 2, WORLD_H / 2);
+  player = new Player(WORLD_W / 2, worldConfig.worldH / 2);
   if (startWave > 1) player.score = startWave * 150;
   bunkers = generateBunkers();
   obstacles = generateObstacles();
@@ -2706,6 +2815,136 @@ function initGame(startWave = 1) {
   _pickupMsg = '';
   _pickupMsgUntil = 0;
   spawnWave(wave);
+  gameState = STATE_PLAYING;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PRACTICE ARCADE — level generation helpers
+// ═══════════════════════════════════════════════════════════════════════════
+function _generatePABunker(levelCfg) {
+  const bc = levelCfg.bunker;
+  return new Bunker(bc.x, bc.y, bc.secCol, bc.secRow, {
+    maxTanks: bc.maxTanks,
+    spawnRules: bc.spawnRules,
+    spawnCount: bc.spawnCount,
+    spawnDelayMs: bc.spawnDelayMs,
+    destructible: bc.destructible,
+  });
+}
+
+function _generatePAMines(levelCfg) {
+  const arr = [];
+  const margin = 80;
+  const count = levelCfg.minesPerSector;
+  const px = levelCfg.playerStartX;
+  const py = levelCfg.playerStartY;
+  const PLAYER_SAFE_R = 300;
+
+  for (let col = 0; col < 3; col++) {
+    const xMin = col * SECTION_W + margin;
+    const xMax = (col + 1) * SECTION_W - margin;
+    let placed = 0;
+    let attempts = 0;
+    while (placed < count && attempts < count * 40) {
+      attempts++;
+      const x = random(xMin, xMax);
+      const y = random(margin, worldConfig.worldH - margin);
+      if ((x - px) ** 2 + (y - py) ** 2 < PLAYER_SAFE_R ** 2) continue;
+      if (bunkers.some((b) => (x - b.x) ** 2 + (y - b.y) ** 2 < 80 ** 2)) continue;
+      if (arr.some((m) => (x - m.x) ** 2 + (y - m.y) ** 2 < (MINE_SIZE * 5) ** 2)) continue;
+      arr.push(new Mine(x, y));
+      placed++;
+    }
+  }
+  return arr;
+}
+
+function _generatePAObstacles(levelCfg) {
+  const arr = [];
+  const margin = 80;
+  const px = levelCfg.playerStartX;
+  const py = levelCfg.playerStartY;
+
+  for (const spec of levelCfg.obstacles) {
+    let placed = 0;
+    let attempts = 0;
+    while (placed < spec.count && attempts < spec.count * 40) {
+      attempts++;
+      const x = random(margin, WORLD_W - margin);
+      const y = random(margin, worldConfig.worldH - margin);
+      if ((x - px) ** 2 + (y - py) ** 2 < 200 ** 2) continue;
+      if (bunkers.some((b) => (x - b.x) ** 2 + (y - b.y) ** 2 < 100 ** 2)) continue;
+      if (arr.some((o) => (x - o.x) ** 2 + (y - o.y) ** 2 < (OBSTACLE_MAX_SIZE * 2.8) ** 2))
+        continue;
+      const size =
+        spec.type === 'rock'
+          ? random(OBSTACLE_MIN_SIZE, OBSTACLE_MAX_SIZE)
+          : OBSTACLE_TIER_SIZES[Math.floor(random(OBSTACLE_TIER_SIZES.length))];
+      arr.push(new Obstacle(x, y, spec.type, size));
+      placed++;
+    }
+  }
+  return arr;
+}
+
+function _spawnPAPatrolEnemies(levelCfg) {
+  const arr = [];
+  for (const spec of levelCfg.preplacedEnemies) {
+    const col = spec.sectorCol;
+    const row = 0; // only row in the 3×1 PA world
+    const x = col * SECTION_W + random(200, SECTION_W - 200);
+    const y = random(200, worldConfig.worldH - 200);
+    const e = spec.type === 'scout' ? new Scout(x, y, col, row) : new Enemy(x, y, col, row);
+    arr.push(e);
+  }
+  return arr;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// INIT PRACTICE ARCADE LEVEL
+// ═══════════════════════════════════════════════════════════════════════════
+function initPracticeArcadeLevel(levelNum) {
+  // Practice Arcade: 3×1 world (3 sectors wide, 1 sector tall)
+  worldConfig.worldH = 2000;
+  worldConfig.sectionRows = 1;
+  _paLevel = levelNum;
+  const levelCfg = PRACTICE_ARCADE_LEVELS[levelNum - 1];
+  if (!levelCfg) {
+    gameState = STATE_GAMEOVER;
+    return;
+  }
+
+  wave = levelNum; // reuse wave as level number for HUD display
+  particles = [];
+  craters = [];
+  enemies = [];
+  playerBullets = [];
+  enemyBullets = [];
+  powerups = [];
+  _waveClearShopReady = false;
+  _shopCursor = 0;
+  _highScores = loadHighScores();
+  _lastScoreIsHigh = false;
+  _pickupMsg = '';
+  _pickupMsgUntil = 0;
+  _siphonScoreAccum = 0;
+
+  player = new Player(levelCfg.playerStartX, levelCfg.playerStartY);
+
+  bunkers = [_generatePABunker(levelCfg)];
+  obstacles = _generatePAObstacles(levelCfg);
+  turrets = [];
+  mines = _generatePAMines(levelCfg);
+  sensors = [];
+  fuelDepots = [];
+  enemies = _spawnPAPatrolEnemies(levelCfg);
+
+  camera.follow(player.x, player.y);
+  camera.zoom = 1.0;
+  _zoomLevelIdx = 2;
+
+  _waveConfig = _getWaveConfig(levelNum);
+
   gameState = STATE_PLAYING;
 }
 
@@ -2782,18 +3021,26 @@ function pollGamepad() {
       if (_titleCursor === -1) {
         _titleNavRight();
       } else if (_titleCursor === 0) {
-        initGame(1);
+        _titleAdjust(+1); // toggle game mode
       } else if (_titleCursor === 1) {
-        initGame(_startWave);
+        if (gameMode === GAMEMODE_PRACTICE) initPracticeArcadeLevel(_startWave);
+        else initGame(_startWave);
       } else if (_titleCursor === 2) {
         gameState = STATE_CONTROLS;
-      } else {
+      } else if (_titleCursor === 3) {
         _toggleFullscreen();
+      } else {
+        if (gameMode === GAMEMODE_PRACTICE) initPracticeArcadeLevel(1);
+        else initGame(1);
       }
     } else if (gameState === STATE_CONTROLS) {
       gameState = STATE_TITLE;
     } else if (gameState === STATE_GAMEOVER) {
       gameState = STATE_TITLE;
+    } else if (gameState === STATE_LEVELCLEAR && levelClearTimer <= 0) {
+      const nextLevel = _paLevel + 1;
+      if (nextLevel <= PRACTICE_ARCADE_LEVELS.length) initPracticeArcadeLevel(nextLevel);
+      else gameState = STATE_GAMEOVER;
     }
   }
   // D-pad navigation — support both button (standard mapping) and axes[6]/[7] (some controllers)
@@ -2889,18 +3136,29 @@ function keyPressed() {
         // attract panel selected — space browses to next item
         _titleNavRight();
       } else if (_titleCursor === 0) {
-        initGame(1);
+        _titleAdjust(+1); // toggle game mode
       } else if (_titleCursor === 1) {
-        initGame(_startWave);
+        if (gameMode === GAMEMODE_PRACTICE) initPracticeArcadeLevel(_startWave);
+        else initGame(_startWave);
       } else if (_titleCursor === 2) {
         gameState = STATE_CONTROLS;
-      } else {
+      } else if (_titleCursor === 3) {
         _toggleFullscreen();
+      } else {
+        if (gameMode === GAMEMODE_PRACTICE) initPracticeArcadeLevel(1);
+        else initGame(1);
       }
     } else if (gameState === STATE_CONTROLS) {
       gameState = STATE_TITLE; // confirm and return
     } else if (gameState === STATE_GAMEOVER) {
       gameState = STATE_TITLE;
+    } else if (gameState === STATE_LEVELCLEAR && levelClearTimer <= 0) {
+      const nextLevel = _paLevel + 1;
+      if (nextLevel <= PRACTICE_ARCADE_LEVELS.length) {
+        initPracticeArcadeLevel(nextLevel);
+      } else {
+        gameState = STATE_GAMEOVER;
+      }
     } else if (gameState === STATE_WAVECLEAR && _waveClearShopReady) {
       if (_shopCursor === SHOP_UPGRADES.length) {
         spawnWave(wave);
@@ -2937,16 +3195,26 @@ function mousePressed() {
   if (gameState === STATE_TITLE) {
     const cx = VIEWPORT_W * 0.2;
     const cw = VIEWPORT_W * 0.6;
-    const item0y = VIEWPORT_H * 0.39;
-    const item1y = VIEWPORT_H * 0.5;
-    const item2y = VIEWPORT_H * 0.61;
-    const item3y = VIEWPORT_H * 0.72;
+    const item0y = VIEWPORT_H * 0.565;
+    const item1y = VIEWPORT_H * 0.635;
+    const item2y = VIEWPORT_H * 0.705;
+    const item3y = VIEWPORT_H * 0.775;
+    const item4y = VIEWPORT_H * 0.845;
     const hitH = 16;
     if (mouseX >= cx && mouseX <= cx + cw) {
-      if (Math.abs(mouseY - item0y) < hitH) initGame(1);
-      else if (Math.abs(mouseY - item1y) < hitH) initGame(_startWave);
-      else if (Math.abs(mouseY - item2y) < hitH) gameState = STATE_CONTROLS;
-      else if (Math.abs(mouseY - item3y) < hitH) _toggleFullscreen();
+      if (Math.abs(mouseY - item0y) < hitH) {
+        _titleAdjust(+1); // toggle game mode
+      } else if (Math.abs(mouseY - item1y) < hitH) {
+        if (gameMode === GAMEMODE_PRACTICE) initPracticeArcadeLevel(_startWave);
+        else initGame(_startWave);
+      } else if (Math.abs(mouseY - item2y) < hitH) {
+        gameState = STATE_CONTROLS;
+      } else if (Math.abs(mouseY - item3y) < hitH) {
+        _toggleFullscreen();
+      } else if (Math.abs(mouseY - item4y) < hitH) {
+        if (gameMode === GAMEMODE_PRACTICE) initPracticeArcadeLevel(1);
+        else initGame(1);
+      }
     }
   } else if (gameState === STATE_CONTROLS) {
     const cx = VIEWPORT_W * 0.25;

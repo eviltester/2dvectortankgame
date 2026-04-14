@@ -687,6 +687,54 @@ If the next wave is a boss wave, a "⚠ BOSS INCOMING ⚠" warning flashes durin
 
 ---
 
+## Game Modes
+
+The title screen lets the player choose between two game modes before starting. The active mode is stored in the `gameMode` variable (`GAMEMODE_WAVES` or `GAMEMODE_PRACTICE`).
+
+### Waves Mode
+
+The original mode. Enemies are spawned in procedurally increasing waves across the full 3×3 section world. A single bunker (destructible) spawns alert-triggered reinforcements. After each wave the player visits the upgrade shop. Boss waves occur every 5th wave.
+
+### Practice Arcade Mode
+
+A structured mission mode with hand-authored levels. Key differences from Waves:
+
+- **3 sectors** — the world is divided into three full-height columns (left = enemy territory, middle = contested, right = player start):
+  - Sector 0 (left): x ∈ [0, 2000]
+  - Sector 1 (middle): x ∈ [2000, 4000]
+  - Sector 2 (right): x ∈ [4000, 6000]
+- **Player starts at (5000, 3000)** — center of the right sector each level.
+- **Indestructible spawning base** at (1000, 3000) — left sector. Cannot be destroyed by the player; spawns a fixed quota of tanks over time.
+- **No upgrade shop** — level-clear shows a brief screen then advances to the next level.
+- **Level ends** when all enemies are destroyed and the base has exhausted its spawn quota.
+- **Enemies cross sector boundaries once alerted** (already the default `AI_ENGAGE` behaviour).
+
+#### Level Definitions
+
+| Level | Base quota     | Spawn interval | Pre-placed enemies                    | Mines                  | Obstacles                      |
+| ----- | -------------- | -------------- | ------------------------------------- | ---------------------- | ------------------------------ |
+| 1     | 5 normal tanks | 30 s each      | none                                  | 3 per sector (9 total) | none                           |
+| 2     | 3 normal tanks | 3 s each       | 2 Scouts (one per left/middle sector) | 3 per sector (9 total) | 2 pyramids, 2 pillars, 2 rocks |
+
+Level configs live in `PRACTICE_ARCADE_LEVELS` (constants.js) as an array of plain objects, making it easy to add further levels.
+
+#### Level-clear flow
+
+```
+STATE_PLAYING (all enemies dead + base exhausted)
+    │
+    ▼
+STATE_LEVELCLEAR  (180-frame timer, then waits for Space)
+    │  (Space — more levels remain)
+    ▼
+initPracticeArcadeLevel(next)  →  STATE_PLAYING
+    │  (Space — all levels complete)
+    ▼
+STATE_GAMEOVER
+```
+
+---
+
 ## Game State Machine
 
 ```
@@ -694,22 +742,28 @@ STATE_TITLE
     │  (Space / gamepad fire)
     ▼
 STATE_PLAYING ──────────────────────────────┐
-    │  (all enemies dead)                    │
+    │  (all enemies dead — Waves mode)       │
     ▼                                        │
 STATE_WAVECLEAR                              │
-    │  (200-frame timer)                     │
+    │  (200-frame timer + shop)              │
     └──────────────────── STATE_PLAYING ◄───┘
                                 (new wave)
 STATE_PLAYING
-    │  (player.lives = 0)
+    │  (all enemies dead — Practice Arcade)
+    ▼
+STATE_LEVELCLEAR
+    │  (Space — next level exists)
+    ▼
+STATE_PLAYING (next level)
+    │  (Space — all levels done, or player.lives = 0)
     ▼
 STATE_GAMEOVER
     │  (Space / gamepad fire)
     ▼
-STATE_TITLE (via initGame)
+STATE_TITLE
 ```
 
-Note: `STATE_DEAD` is defined but the current implementation goes directly to `STATE_GAMEOVER` when lives reach zero and respawns in-place (with invincibility) when lives remain, so no dead-state pause occurs mid-wave.
+Note: `STATE_DEAD` handles per-life death pauses; the player respawns in-place with invincibility when lives remain.
 
 ---
 

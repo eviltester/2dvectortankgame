@@ -21,6 +21,11 @@
       }
       canvas {
         display: block;
+        /* p5.js sets inline width/height styles — !important overrides them.
+           Always square: size = smaller of viewport width or height.
+           Pixel buffer stays at VIEWPORT_W×H so background() clears fully. */
+        width: min(100vw, 100vh) !important;
+        height: min(100vw, 100vh) !important;
       }
     </style>
   </head>

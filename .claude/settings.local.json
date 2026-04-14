@@ -16,7 +16,9 @@
       "Bash(echo \"EXIT:$?\")",
       "Bash(npx vp:*)",
       "Bash(npm test:*)",
-      "Bash(grep -n \"Obstacle\\\\|OBSTACLE_HP\\\\|obstacle\" D:/github/2dvectortankgame/src/__tests__/*.test.js)"
+      "Bash(grep -n \"Obstacle\\\\|OBSTACLE_HP\\\\|obstacle\" D:/github/2dvectortankgame/src/__tests__/*.test.js)",
+      "Bash(vp test:*)",
+      "Bash(vp dev:*)"
     ]
   }
 }

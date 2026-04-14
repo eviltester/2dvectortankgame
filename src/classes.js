@@ -1,13 +1,12 @@
 import { muzzlePosition, obstacleOpacity, normaliseAngle, stepMovementSpeed } from './utils.js';
+import { worldConfig } from './worldConfig.js';
 import {
   WORLD_W,
-  WORLD_H,
   VIEWPORT_W,
   VIEWPORT_H,
   SECTION_W,
   SECTION_H,
   SECTION_COLS,
-  SECTION_ROWS,
   CLR_PRIMARY,
   CLR_ENEMY,
   CLR_ENEMY_ALERT,
@@ -59,7 +58,6 @@ import {
   RADAR_X,
   RADAR_Y,
   RADAR_W,
-  RADAR_H,
   RADAR_SCALE_X,
   RADAR_SCALE_Y,
   AI_PATROL,
@@ -173,7 +171,7 @@ import {
 class Camera {
   constructor() {
     this.x = WORLD_W / 2;
-    this.y = WORLD_H / 2;
+    this.y = worldConfig.worldH / 2;
     this._shakeAmt = 0;
     this._shakeDur = 0;
     this.zoom = 1.0; // 1.0 = normal; < 1 zoomed out; > 1 zoomed in
@@ -380,7 +378,7 @@ class Player extends Tank {
     this.y += Math.sin(this.angle) * this.driveSpeed;
 
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
-    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    this.y = Math.max(0, Math.min(worldConfig.worldH, this.y));
 
     if (keys.fire) {
       const fired = this.tryFire(bullets, bulletSpeed, CLR_BULLET_PLR);
@@ -403,7 +401,7 @@ class Player extends Tank {
 
   respawn() {
     this.x = WORLD_W / 2;
-    this.y = WORLD_H / 2;
+    this.y = worldConfig.worldH / 2;
     this.angle = 0;
     this.turretAngle = 0; // snap turret back to front on respawn
     this._turretAutoReset = false;
@@ -549,7 +547,7 @@ class Enemy extends Tank {
     }
 
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
-    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    this.y = Math.max(0, Math.min(worldConfig.worldH, this.y));
     return fired;
   }
 
@@ -943,7 +941,7 @@ class Boss extends Tank {
     this.moveTowardVelocity(targetVx, targetVy);
 
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
-    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    this.y = Math.max(0, Math.min(worldConfig.worldH, this.y));
 
     this._glowPhase += 0.12;
 
@@ -1057,7 +1055,7 @@ class Bullet {
     this.spinAngle += this.spinSpeed;
     this.lifetime--;
     if (this.lifetime <= 0) this.alive = false;
-    if (this.x < 0 || this.x > WORLD_W || this.y < 0 || this.y > WORLD_H) {
+    if (this.x < 0 || this.x > WORLD_W || this.y < 0 || this.y > worldConfig.worldH) {
       this.alive = false;
     }
   }
@@ -1508,16 +1506,16 @@ class Radar {
     noFill();
     stroke(CLR_PRIMARY);
     strokeWeight(SW_RADAR);
-    rect(RADAR_X, RADAR_Y, RADAR_W, RADAR_H);
+    rect(RADAR_X, RADAR_Y, RADAR_W, worldConfig.radarH);
 
     // Section grid lines (drawn over background, before dots)
     stroke(CLR_SECTION[0], CLR_SECTION[1], CLR_SECTION[2]);
     strokeWeight(0.6);
     for (let col = 1; col < SECTION_COLS; col++) {
       const rx = RADAR_X + col * SECTION_W * RADAR_SCALE_X;
-      line(rx, RADAR_Y, rx, RADAR_Y + RADAR_H);
+      line(rx, RADAR_Y, rx, RADAR_Y + worldConfig.radarH);
     }
-    for (let row = 1; row < SECTION_ROWS; row++) {
+    for (let row = 1; row < worldConfig.sectionRows; row++) {
       const ry = RADAR_Y + row * SECTION_H * RADAR_SCALE_Y;
       line(RADAR_X, ry, RADAR_X + RADAR_W, ry);
     }
@@ -1665,7 +1663,7 @@ class Radar {
     textFont('monospace');
     textSize(9);
     textAlign(LEFT, TOP);
-    text('RADAR', RADAR_X + 2, RADAR_Y + RADAR_H + 2);
+    text('RADAR', RADAR_X + 2, RADAR_Y + worldConfig.radarH + 2);
 
     pop();
   }
@@ -2119,7 +2117,7 @@ class Turret {
     this._hitFlash = 0;
     this.section = {
       col: Math.min(Math.floor(x / SECTION_W), SECTION_COLS - 1),
-      row: Math.min(Math.floor(y / SECTION_H), SECTION_ROWS - 1),
+      row: Math.min(Math.floor(y / SECTION_H), worldConfig.sectionRows - 1),
     };
   }
 
@@ -2413,7 +2411,7 @@ class StealthTank extends Enemy {
     }
 
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
-    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    this.y = Math.max(0, Math.min(worldConfig.worldH, this.y));
     return fired;
   }
 
@@ -2548,7 +2546,7 @@ class RotatingTurretTank extends Enemy {
     }
 
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
-    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    this.y = Math.max(0, Math.min(worldConfig.worldH, this.y));
     return fired;
   }
 
@@ -2755,7 +2753,7 @@ class TacticalTank extends Enemy {
     }
 
     this.x = Math.max(0, Math.min(WORLD_W, this.x));
-    this.y = Math.max(0, Math.min(WORLD_H, this.y));
+    this.y = Math.max(0, Math.min(worldConfig.worldH, this.y));
     return fired;
   }
 
