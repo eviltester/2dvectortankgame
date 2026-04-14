@@ -317,6 +317,9 @@ class Player extends Tank {
       accel: PLAYER_ACCEL,
       decel: PLAYER_DECEL,
     };
+    // Respawn position — defaults to initial spawn; overridden by level config.
+    this.respawnX = x;
+    this.respawnY = y;
   }
 
   // The actual direction bullets travel (and where the barrel points).
@@ -400,8 +403,8 @@ class Player extends Tank {
   }
 
   respawn() {
-    this.x = WORLD_W / 2;
-    this.y = worldConfig.worldH / 2;
+    this.x = this.respawnX;
+    this.y = this.respawnY;
     this.angle = 0;
     this.turretAngle = 0; // snap turret back to front on respawn
     this._turretAutoReset = false;

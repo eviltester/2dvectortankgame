@@ -1,4 +1,5 @@
 import { worldConfig } from './worldConfig.js';
+import { PRACTICE_ARCADE_LEVELS } from './modes/index.js';
 import {
   WORLD_W,
   VIEWPORT_W,
@@ -40,7 +41,6 @@ import {
   GAMEMODE_WAVES,
   GAMEMODE_PRACTICE,
   LEVEL_CLEAR_DELAY,
-  PRACTICE_ARCADE_LEVELS,
   MINE_COUNT,
   MINE_SIZE,
   MINE_PROXIMITY_R,
@@ -2821,15 +2821,30 @@ function initGame(startWave = 1) {
 // ═══════════════════════════════════════════════════════════════════════════
 // PRACTICE ARCADE — level generation helpers
 // ═══════════════════════════════════════════════════════════════════════════
-function _generatePABunker(levelCfg) {
-  const bc = levelCfg.bunker;
-  return new Bunker(bc.x, bc.y, bc.secCol, bc.secRow, {
-    maxTanks: bc.maxTanks,
-    spawnRules: bc.spawnRules,
-    spawnCount: bc.spawnCount,
-    spawnDelayMs: bc.spawnDelayMs,
-    destructible: bc.destructible,
-  });
+// PRACTICE ARCADE — level generation helpers
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Maps level-config powerup type strings to PU_* constants.
+const _PA_PU_TYPE = {
+  shield: PU_SHIELD,
+  rapid: PU_RAPID,
+  speed: PU_SPEED,
+  ricochet: PU_RICOCHET,
+  nuke: PU_NUKE,
+  radar: PU_RADAR,
+};
+
+function _generatePABunkers(levelCfg) {
+  return levelCfg.bunkers.map(
+    (bc) =>
+      new Bunker(bc.x, bc.y, bc.secCol, bc.secRow, {
+        maxTanks: bc.maxTanks,
+        spawnRules: bc.spawnRules,
+        spawnCount: bc.spawnCount,
+        spawnDelayMs: bc.spawnDelayMs,
+        destructible: bc.destructible,
+      }),
+  );
 }
 
 function _generatePAMines(levelCfg) {
@@ -2840,7 +2855,7 @@ function _generatePAMines(levelCfg) {
   const py = levelCfg.playerStartY;
   const PLAYER_SAFE_R = 300;
 
-  for (let col = 0; col < 3; col++) {
+  for (let col = 0; col < worldConfig.sectionCols; col++) {
     const xMin = col * SECTION_W + margin;
     const xMax = (col + 1) * SECTION_W - margin;
     let placed = 0;
@@ -2870,7 +2885,7 @@ function _generatePAObstacles(levelCfg) {
     let attempts = 0;
     while (placed < spec.count && attempts < spec.count * 40) {
       attempts++;
-      const x = random(margin, WORLD_W - margin);
+      const x = random(margin, worldConfig.worldW - margin);
       const y = random(margin, worldConfig.worldH - margin);
       if ((x - px) ** 2 + (y - py) ** 2 < 200 ** 2) continue;
       if (bunkers.some((b) => (x - b.x) ** 2 + (y - b.y) ** 2 < 100 ** 2)) continue;
@@ -2887,11 +2902,41 @@ function _generatePAObstacles(levelCfg) {
   return arr;
 }
 
+function _generatePAPowerups(levelCfg) {
+  const arr = [];
+  const px = levelCfg.playerStartX;
+  const py = levelCfg.playerStartY;
+  const margin = 200;
+
+  for (const spec of levelCfg.powerups ?? []) {
+    const puType = _PA_PU_TYPE[spec.type];
+    if (puType === undefined) continue;
+
+    if (spec.x !== undefined && spec.y !== undefined) {
+      // Fixed position — place directly.
+      arr.push(new PowerUp(spec.x, spec.y, puType));
+    } else {
+      // Random placement with basic clearance checks.
+      let placed = false;
+      for (let attempt = 0; attempt < 80 && !placed; attempt++) {
+        const x = random(margin, worldConfig.worldW - margin);
+        const y = random(margin, worldConfig.worldH - margin);
+        if ((x - px) ** 2 + (y - py) ** 2 < 300 ** 2) continue;
+        if (bunkers.some((b) => (x - b.x) ** 2 + (y - b.y) ** 2 < 100 ** 2)) continue;
+        if (arr.some((p) => (x - p.x) ** 2 + (y - p.y) ** 2 < (PU_SIZE * 6) ** 2)) continue;
+        arr.push(new PowerUp(x, y, puType));
+        placed = true;
+      }
+    }
+  }
+  return arr;
+}
+
 function _spawnPAPatrolEnemies(levelCfg) {
   const arr = [];
   for (const spec of levelCfg.preplacedEnemies) {
     const col = spec.sectorCol;
-    const row = 0; // only row in the 3×1 PA world
+    const row = 0; // always row 0 — PA world has only 1 row
     const x = col * SECTION_W + random(200, SECTION_W - 200);
     const y = random(200, worldConfig.worldH - 200);
     const e = spec.type === 'scout' ? new Scout(x, y, col, row) : new Enemy(x, y, col, row);
@@ -2904,15 +2949,18 @@ function _spawnPAPatrolEnemies(levelCfg) {
 // INIT PRACTICE ARCADE LEVEL
 // ═══════════════════════════════════════════════════════════════════════════
 function initPracticeArcadeLevel(levelNum) {
-  // Practice Arcade: 3×1 world (3 sectors wide, 1 sector tall)
-  worldConfig.worldH = 2000;
-  worldConfig.sectionRows = 1;
   _paLevel = levelNum;
   const levelCfg = PRACTICE_ARCADE_LEVELS[levelNum - 1];
   if (!levelCfg) {
     gameState = STATE_GAMEOVER;
     return;
   }
+
+  // Apply level-defined world dimensions.
+  worldConfig.sectionCols = levelCfg.sectorCols;
+  worldConfig.sectionRows = levelCfg.sectorRows;
+  worldConfig.worldW = levelCfg.sectorCols * SECTION_W;
+  worldConfig.worldH = levelCfg.sectorRows * SECTION_H;
 
   wave = levelNum; // reuse wave as level number for HUD display
   particles = [];
@@ -2929,14 +2977,18 @@ function initPracticeArcadeLevel(levelNum) {
   _pickupMsgUntil = 0;
   _siphonScoreAccum = 0;
 
+  // Player — respawnX/Y default to playerStart if not specified.
   player = new Player(levelCfg.playerStartX, levelCfg.playerStartY);
+  player.respawnX = levelCfg.respawnX ?? levelCfg.playerStartX;
+  player.respawnY = levelCfg.respawnY ?? levelCfg.playerStartY;
 
-  bunkers = [_generatePABunker(levelCfg)];
+  bunkers = _generatePABunkers(levelCfg);
   obstacles = _generatePAObstacles(levelCfg);
   turrets = [];
   mines = _generatePAMines(levelCfg);
   sensors = [];
   fuelDepots = [];
+  powerups = _generatePAPowerups(levelCfg);
   enemies = _spawnPAPatrolEnemies(levelCfg);
 
   camera.follow(player.x, player.y);

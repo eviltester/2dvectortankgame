@@ -122,57 +122,8 @@ export const GAMEMODE_WAVES = 'waves';
 export const GAMEMODE_PRACTICE = 'practice';
 
 // ── Practice Arcade ───────────────────────────────────────────────────────────
+// Level definitions live in src/modes/practiceArcade.js
 export const LEVEL_CLEAR_DELAY = 180; // frames (~3 s at 60 fps)
-
-// World for Practice Arcade: 6000×2000 (3 sectors wide × 1 sector tall).
-// Player starts at right sector centre (5000, 1000); base at left sector centre (1000, 1000).
-export const PRACTICE_ARCADE_LEVELS = [
-  {
-    level: 1,
-    playerStartX: 5000,
-    playerStartY: 1000,
-    bunker: {
-      x: 1000,
-      y: 1000,
-      secCol: 0,
-      secRow: 0,
-      maxTanks: 5,
-      spawnRules: [{ type: 'interval', intervalMs: 30000 }],
-      spawnCount: 1,
-      spawnDelayMs: 0,
-      destructible: false,
-    },
-    preplacedEnemies: [],
-    minesPerSector: 3,
-    obstacles: [],
-  },
-  {
-    level: 2,
-    playerStartX: 5000,
-    playerStartY: 1000,
-    bunker: {
-      x: 1000,
-      y: 1000,
-      secCol: 0,
-      secRow: 0,
-      maxTanks: 3,
-      spawnRules: [{ type: 'interval', intervalMs: 3000 }],
-      spawnCount: 1,
-      spawnDelayMs: 0,
-      destructible: false,
-    },
-    preplacedEnemies: [
-      { type: 'scout', sectorCol: 0 },
-      { type: 'scout', sectorCol: 1 },
-    ],
-    minesPerSector: 3,
-    obstacles: [
-      { type: 'pyramid', count: 2 },
-      { type: 'pillar', count: 2 },
-      { type: 'rock', count: 2 },
-    ],
-  },
-];
 
 // ── Enemy mine awareness ──────────────────────────────────────────────────────
 export const ENEMY_MINE_AWARE = true; // intelligent mine avoidance (default on)
