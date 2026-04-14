@@ -1526,29 +1526,29 @@ function drawGroundGrid() {
   const endY = startY + halfH * 2 + GRID_SIZE * 2;
 
   for (let gx = startX; gx <= endX; gx += GRID_SIZE) {
-    const clampedX = Math.max(0, Math.min(WORLD_W, gx));
+    const clampedX = Math.max(0, Math.min(worldConfig.worldW, gx));
     line(clampedX, 0, clampedX, worldConfig.worldH);
   }
   for (let gy = startY; gy <= endY; gy += GRID_SIZE) {
     const clampedY = Math.max(0, Math.min(worldConfig.worldH, gy));
-    line(0, clampedY, WORLD_W, clampedY);
+    line(0, clampedY, worldConfig.worldW, clampedY);
   }
 
   // Section boundaries (slightly brighter than the sub-grid)
   stroke(CLR_SECTION[0], CLR_SECTION[1], CLR_SECTION[2]);
   strokeWeight(1.2);
-  for (let col = 0; col <= SECTION_COLS; col++) {
+  for (let col = 0; col <= worldConfig.sectionCols; col++) {
     line(col * SECTION_W, 0, col * SECTION_W, worldConfig.worldH);
   }
   for (let row = 0; row <= worldConfig.sectionRows; row++) {
-    line(0, row * SECTION_H, WORLD_W, row * SECTION_H);
+    line(0, row * SECTION_H, worldConfig.worldW, row * SECTION_H);
   }
 
   // World border (brightest)
   stroke(0, 160, 0);
   strokeWeight(2);
   noFill();
-  rect(0, 0, WORLD_W, worldConfig.worldH);
+  rect(0, 0, worldConfig.worldW, worldConfig.worldH);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2146,13 +2146,14 @@ function _activatePowerup(type) {
       pu.shield = true;
       break;
     case PU_RAPID:
-      pu.rapidUntil = millis() + random(20000, 60001);
+      pu.rapidUntil = millis() + random(worldConfig.puDurationMin, worldConfig.puDurationMax + 1);
       break;
     case PU_SPEED:
-      pu.speedUntil = millis() + random(20000, 60001);
+      pu.speedUntil = millis() + random(worldConfig.puDurationMin, worldConfig.puDurationMax + 1);
       break;
     case PU_RICOCHET:
-      pu.ricochetUntil = millis() + random(20000, 60001);
+      pu.ricochetUntil =
+        millis() + random(worldConfig.puDurationMin, worldConfig.puDurationMax + 1);
       break;
     case PU_NUKE:
       // Kill all alive enemies and turrets in the player's current section.
@@ -2340,7 +2341,7 @@ function generateObstacles() {
 // ═══════════════════════════════════════════════════════════════════════════
 function getSectionCoords(x, y) {
   return {
-    col: Math.min(Math.floor(x / SECTION_W), SECTION_COLS - 1),
+    col: Math.min(Math.floor(x / SECTION_W), worldConfig.sectionCols - 1),
     row: Math.min(Math.floor(y / SECTION_H), worldConfig.sectionRows - 1),
   };
 }
@@ -2348,7 +2349,9 @@ function getSectionCoords(x, y) {
 function alertEnemiesInSection(x, y) {
   const { col, row } = getSectionCoords(x, y);
   for (const e of enemies) {
-    if (e.alive && e.section.col === col && e.section.row === row) {
+    // Alert based on where the enemy currently is, not its home section.
+    const eSec = getSectionCoords(e.x, e.y);
+    if (e.alive && eSec.col === col && eSec.row === row) {
       e.alert(x, y);
     }
   }
@@ -2361,7 +2364,7 @@ function alertEnemiesInSection(x, y) {
 
 // Alert every section whose rectangle overlaps the given circle (for sensor alarms).
 function alertSectionsOverlappingCircle(cx, cy, r) {
-  for (let col = 0; col < SECTION_COLS; col++) {
+  for (let col = 0; col < worldConfig.sectionCols; col++) {
     for (let row = 0; row < worldConfig.sectionRows; row++) {
       const rx1 = col * SECTION_W;
       const ry1 = row * SECTION_H;
@@ -2374,7 +2377,9 @@ function alertSectionsOverlappingCircle(cx, cy, r) {
       const dy = cy - closestY;
       if (dx * dx + dy * dy <= r * r) {
         for (const e of enemies) {
-          if (e.alive && e.section.col === col && e.section.row === row) e.alert(cx, cy);
+          // Alert based on where the enemy currently is, not its home section.
+          const eSec = getSectionCoords(e.x, e.y);
+          if (e.alive && eSec.col === col && eSec.row === row) e.alert(cx, cy);
         }
         for (const b of bunkers) {
           if (b.alive && b.section.col === col && b.section.row === row) b.triggerAlert();
@@ -2790,9 +2795,12 @@ function triggerGameOver() {
 // INIT GAME
 // ═══════════════════════════════════════════════════════════════════════════
 function initGame(startWave = 1) {
-  // Waves mode: full 3×3 world
+  // Waves mode: full 3×3 world, default speed and powerup durations
   worldConfig.worldH = 6000;
   worldConfig.sectionRows = 3;
+  worldConfig.speedMult = 1.0;
+  worldConfig.puDurationMin = 20000;
+  worldConfig.puDurationMax = 60000;
   wave = startWave;
   particles = [];
   _waveClearShopReady = false;
@@ -2850,12 +2858,24 @@ function _generatePABunkers(levelCfg) {
 function _generatePAMines(levelCfg) {
   const arr = [];
   const margin = 80;
-  const count = levelCfg.minesPerSector;
   const px = levelCfg.playerStartX;
   const py = levelCfg.playerStartY;
   const PLAYER_SAFE_R = 300;
+  // Build per-sector mine counts: start from minesPerSector default,
+  // then apply any minesForSector overrides.
+  const sectorCounts = Array.from(
+    { length: worldConfig.sectionCols },
+    () => levelCfg.minesPerSector ?? 0,
+  );
+  for (const override of levelCfg.minesForSector ?? []) {
+    if (override.sector >= 0 && override.sector < sectorCounts.length) {
+      sectorCounts[override.sector] = override.mines;
+    }
+  }
 
   for (let col = 0; col < worldConfig.sectionCols; col++) {
+    const count = sectorCounts[col];
+    if (!count) continue;
     const xMin = col * SECTION_W + margin;
     const xMax = (col + 1) * SECTION_W - margin;
     let placed = 0;
@@ -2880,12 +2900,16 @@ function _generatePAObstacles(levelCfg) {
   const px = levelCfg.playerStartX;
   const py = levelCfg.playerStartY;
 
-  for (const spec of levelCfg.obstacles) {
+  // Helper that places obstacles for one spec entry, optionally clamped to a sector column.
+  const _placeObstacleSpec = (spec, sectorCol) => {
+    const xMin = sectorCol !== undefined ? sectorCol * SECTION_W + margin : margin;
+    const xMax =
+      sectorCol !== undefined ? (sectorCol + 1) * SECTION_W - margin : worldConfig.worldW - margin;
     let placed = 0;
     let attempts = 0;
     while (placed < spec.count && attempts < spec.count * 40) {
       attempts++;
-      const x = random(margin, worldConfig.worldW - margin);
+      const x = random(xMin, xMax);
       const y = random(margin, worldConfig.worldH - margin);
       if ((x - px) ** 2 + (y - py) ** 2 < 200 ** 2) continue;
       if (bunkers.some((b) => (x - b.x) ** 2 + (y - b.y) ** 2 < 100 ** 2)) continue;
@@ -2898,6 +2922,15 @@ function _generatePAObstacles(levelCfg) {
       arr.push(new Obstacle(x, y, spec.type, size));
       placed++;
     }
+  };
+
+  // World-wide obstacles from `obstacles` array.
+  for (const spec of levelCfg.obstacles ?? []) {
+    _placeObstacleSpec(spec, undefined);
+  }
+  // Per-sector obstacles from `obstaclesForSector` array.
+  for (const spec of levelCfg.obstaclesForSector ?? []) {
+    _placeObstacleSpec(spec, spec.sector);
   }
   return arr;
 }
@@ -2935,7 +2968,10 @@ function _generatePAPowerups(levelCfg) {
 function _spawnPAPatrolEnemies(levelCfg) {
   const arr = [];
   for (const spec of levelCfg.preplacedEnemies) {
-    const col = spec.sectorCol;
+    // If sectorsToPatrol is defined use its first entry as the spawn column,
+    // otherwise fall back to sectorCol.
+    const patrolSectors = spec.sectorsToPatrol ?? null;
+    const col = patrolSectors ? patrolSectors[0] : (spec.sectorCol ?? 0);
     const row = 0; // always row 0 — PA world has only 1 row
     const x = col * SECTION_W + random(200, SECTION_W - 200);
     const y = random(200, worldConfig.worldH - 200);
@@ -2963,6 +2999,8 @@ function _spawnPAPatrolEnemies(levelCfg) {
         e = new Enemy(x, y, col, row);
         break;
     }
+    // Expand patrol range across multiple sector columns when specified.
+    if (patrolSectors && e.setPatrolSectors) e.setPatrolSectors(patrolSectors);
     arr.push(e);
   }
   return arr;
@@ -2979,11 +3017,14 @@ function initPracticeArcadeLevel(levelNum) {
     return;
   }
 
-  // Apply level-defined world dimensions.
+  // Apply level-defined world dimensions and difficulty modifiers.
   worldConfig.sectionCols = levelCfg.sectorCols;
   worldConfig.sectionRows = levelCfg.sectorRows;
   worldConfig.worldW = levelCfg.sectorCols * SECTION_W;
   worldConfig.worldH = levelCfg.sectorRows * SECTION_H;
+  worldConfig.speedMult = levelCfg.speedIncrement ?? 1.0;
+  worldConfig.puDurationMin = (levelCfg.powerupDurationFrom ?? 20) * 1000;
+  worldConfig.puDurationMax = (levelCfg.powerupDurationTo ?? 60) * 1000;
 
   wave = levelNum; // reuse wave as level number for HUD display
   particles = [];

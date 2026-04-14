@@ -57,7 +57,6 @@ import {
   BULLET_SPIN,
   RADAR_X,
   RADAR_Y,
-  RADAR_W,
   RADAR_SCALE_X,
   RADAR_SCALE_Y,
   AI_PATROL,
@@ -452,6 +451,9 @@ class Enemy extends Tank {
       decel: ENEMY_DECEL,
     };
 
+    // When set via setPatrolSectors(), enemy roams across multiple sector columns.
+    this.patrolSectors = null;
+
     // Initial patrol waypoint inside own section
     this.waypointX = this._randomInSection('x');
     this.waypointY = this._randomInSection('y');
@@ -565,8 +567,8 @@ class Enemy extends Tank {
     } else {
       this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), ENEMY_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * ENEMY_SPEED * 0.85,
-        Math.sin(this.angle) * ENEMY_SPEED * 0.85,
+        Math.cos(this.angle) * ENEMY_SPEED * worldConfig.speedMult * 0.85,
+        Math.sin(this.angle) * ENEMY_SPEED * worldConfig.speedMult * 0.85,
       );
     }
   }
@@ -577,8 +579,8 @@ class Enemy extends Tank {
       // Close the gap
       this._rotateToward(this._mineAwareness(angleToTarget), ENEMY_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * ENEMY_SPEED,
-        Math.sin(this.angle) * ENEMY_SPEED,
+        Math.cos(this.angle) * ENEMY_SPEED * worldConfig.speedMult,
+        Math.sin(this.angle) * ENEMY_SPEED * worldConfig.speedMult,
       );
       return false;
     } else {
@@ -587,14 +589,14 @@ class Enemy extends Tank {
       const ideal = ENEMY_FIRE_RANGE * 0.65;
       if (dist > ideal) {
         this.moveTowardVelocity(
-          Math.cos(angleToTarget) * ENEMY_SPEED * 0.9,
-          Math.sin(angleToTarget) * ENEMY_SPEED * 0.9,
+          Math.cos(angleToTarget) * ENEMY_SPEED * worldConfig.speedMult * 0.9,
+          Math.sin(angleToTarget) * ENEMY_SPEED * worldConfig.speedMult * 0.9,
         );
       } else {
         // Too close — back away along facing axis (no strafing)
         this.moveTowardVelocity(
-          Math.cos(this.angle + Math.PI) * ENEMY_SPEED * 0.45,
-          Math.sin(this.angle + Math.PI) * ENEMY_SPEED * 0.45,
+          Math.cos(this.angle + Math.PI) * ENEMY_SPEED * worldConfig.speedMult * 0.45,
+          Math.sin(this.angle + Math.PI) * ENEMY_SPEED * worldConfig.speedMult * 0.45,
         );
       }
       if (canSeePlayer && Math.abs(this._angleDiff(this.angle, angleToTarget)) < ENEMY_FIRE_ARC) {
@@ -606,9 +608,31 @@ class Enemy extends Tank {
 
   _randomInSection(axis) {
     const margin = 100;
-    if (axis === 'x')
-      return this.sectionBounds.x1 + margin + Math.random() * (SECTION_W - margin * 2);
-    else return this.sectionBounds.y1 + margin + Math.random() * (SECTION_H - margin * 2);
+    if (axis === 'x') {
+      const span = this.sectionBounds.x2 - this.sectionBounds.x1;
+      return this.sectionBounds.x1 + margin + Math.random() * Math.max(0, span - margin * 2);
+    } else {
+      const span = this.sectionBounds.y2 - this.sectionBounds.y1;
+      return this.sectionBounds.y1 + margin + Math.random() * Math.max(0, span - margin * 2);
+    }
+  }
+
+  // Expand patrol range to span multiple sector columns.
+  // sectionBounds is widened to the union of all listed columns; the position
+  // clamp in AI_PATROL and waypoint generation both use these bounds.
+  setPatrolSectors(sectors) {
+    if (!sectors || sectors.length === 0) return;
+    this.patrolSectors = sectors;
+    const minCol = Math.min(...sectors);
+    const maxCol = Math.max(...sectors);
+    this.sectionBounds.x1 = minCol * SECTION_W;
+    this.sectionBounds.x2 = (maxCol + 1) * SECTION_W;
+    // y spans the full world height (sectors are columns, not rows)
+    this.sectionBounds.y1 = 0;
+    this.sectionBounds.y2 = worldConfig.worldH;
+    // Re-roll the initial waypoint within the new bounds
+    this.waypointX = this._randomInSection('x');
+    this.waypointY = this._randomInSection('y');
   }
 
   // Returns true when the player falls inside this enemy's vision cone.
@@ -696,8 +720,8 @@ class Scout extends Enemy {
     } else {
       this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), SCOUT_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * SCOUT_SPEED * 0.85,
-        Math.sin(this.angle) * SCOUT_SPEED * 0.85,
+        Math.cos(this.angle) * SCOUT_SPEED * worldConfig.speedMult * 0.85,
+        Math.sin(this.angle) * SCOUT_SPEED * worldConfig.speedMult * 0.85,
       );
     }
   }
@@ -707,15 +731,18 @@ class Scout extends Enemy {
     if (dist > fireRange) {
       this._rotateToward(this._mineAwareness(angleToTarget), SCOUT_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * SCOUT_SPEED,
-        Math.sin(this.angle) * SCOUT_SPEED,
+        Math.cos(this.angle) * SCOUT_SPEED * worldConfig.speedMult,
+        Math.sin(this.angle) * SCOUT_SPEED * worldConfig.speedMult,
       );
       return false;
     }
     // Circle the player at high speed
     this._rotateToward(angleToTarget, SCOUT_ROT_SPEED * 1.1);
     const perp = angleToTarget + Math.PI / 2;
-    this.moveTowardVelocity(Math.cos(perp) * SCOUT_SPEED * 0.9, Math.sin(perp) * SCOUT_SPEED * 0.9);
+    this.moveTowardVelocity(
+      Math.cos(perp) * SCOUT_SPEED * worldConfig.speedMult * 0.9,
+      Math.sin(perp) * SCOUT_SPEED * worldConfig.speedMult * 0.9,
+    );
     if (canSeePlayer && Math.abs(this._angleDiff(this.angle, angleToTarget)) < ENEMY_FIRE_ARC) {
       return this.tryFire(bullets, ENEMY_BULLET_SPEED, CLR_BULLET_ENE);
     }
@@ -796,8 +823,8 @@ class HeavyTank extends Enemy {
     } else {
       this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), HEAVY_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * HEAVY_SPEED * 0.85,
-        Math.sin(this.angle) * HEAVY_SPEED * 0.85,
+        Math.cos(this.angle) * HEAVY_SPEED * worldConfig.speedMult * 0.85,
+        Math.sin(this.angle) * HEAVY_SPEED * worldConfig.speedMult * 0.85,
       );
     }
   }
@@ -806,8 +833,8 @@ class HeavyTank extends Enemy {
     if (dist > ENEMY_FIRE_RANGE * 1.1) {
       this._rotateToward(this._mineAwareness(angleToTarget), HEAVY_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * HEAVY_SPEED,
-        Math.sin(this.angle) * HEAVY_SPEED,
+        Math.cos(this.angle) * HEAVY_SPEED * worldConfig.speedMult,
+        Math.sin(this.angle) * HEAVY_SPEED * worldConfig.speedMult,
       );
       return false;
     }
@@ -815,8 +842,8 @@ class HeavyTank extends Enemy {
     this._rotateToward(this._mineAwareness(angleToTarget), HEAVY_ROT_SPEED * 1.1);
     if (dist > ENEMY_FIRE_RANGE * 0.8) {
       this.moveTowardVelocity(
-        Math.cos(angleToTarget) * HEAVY_SPEED * 0.9,
-        Math.sin(angleToTarget) * HEAVY_SPEED * 0.9,
+        Math.cos(angleToTarget) * HEAVY_SPEED * worldConfig.speedMult * 0.9,
+        Math.sin(angleToTarget) * HEAVY_SPEED * worldConfig.speedMult * 0.9,
       );
     } else {
       this.moveTowardVelocity(0, 0);
@@ -1311,6 +1338,11 @@ class Bunker {
     this.spawnDelayMs = config.spawnDelayMs ?? 2000;
     this.destructible = config.destructible ?? true;
     this.shotsToDestroy = config.shotsToDestroy ?? 4;
+    // Tank type this bunker spawns ('enemy' | 'scout' | 'heavy' | 'stealth' | 'tactical').
+    this.spawnType = config.spawnType ?? 'enemy';
+    // When set, spawned tanks patrol across these sector columns rather than being
+    // immediately alerted. Must call setPatrolSectors() which is defined on Enemy subclasses.
+    this.spawnSectorsToPatrol = config.sectorsToPatrol ?? null;
 
     // Runtime state
     this.health = this.shotsToDestroy;
@@ -1413,8 +1445,33 @@ class Bunker {
       // Spawn just outside the entrance
       const ex = this.x + Math.cos(this.openingAngle) * (this.size * 1.3);
       const ey = this.y + Math.sin(this.openingAngle) * (this.size * 1.3);
-      const e = new Enemy(ex, ey, this.section.col, this.section.row);
-      e.alert(); // spawned tanks are immediately in hunt mode
+      const sc = this.section.col;
+      const sr = this.section.row;
+      let e;
+      switch (this.spawnType) {
+        case 'scout':
+          e = new Scout(ex, ey, sc, sr);
+          break;
+        case 'heavy':
+          e = new HeavyTank(ex, ey, sc, sr);
+          break;
+        case 'stealth':
+          e = new StealthTank(ex, ey, sc, sr);
+          break;
+        case 'tactical':
+          e = new TacticalTank(ex, ey, sc, sr);
+          break;
+        default:
+          e = new Enemy(ex, ey, sc, sr);
+          break;
+      }
+      if (this.spawnSectorsToPatrol && e.setPatrolSectors) {
+        // Multi-sector patrol — tank starts unalerted and roams its assigned sectors.
+        e.setPatrolSectors(this.spawnSectorsToPatrol);
+      } else {
+        // Default: spawned tanks are immediately in hunt mode.
+        e.alert();
+      }
       enemies.push(e);
       this.tanksSpawned++;
     }
@@ -1509,18 +1566,18 @@ class Radar {
     noFill();
     stroke(CLR_PRIMARY);
     strokeWeight(SW_RADAR);
-    rect(RADAR_X, RADAR_Y, RADAR_W, worldConfig.radarH);
+    rect(RADAR_X, RADAR_Y, worldConfig.radarW, worldConfig.radarH);
 
     // Section grid lines (drawn over background, before dots)
     stroke(CLR_SECTION[0], CLR_SECTION[1], CLR_SECTION[2]);
     strokeWeight(0.6);
-    for (let col = 1; col < SECTION_COLS; col++) {
+    for (let col = 1; col < worldConfig.sectionCols; col++) {
       const rx = RADAR_X + col * SECTION_W * RADAR_SCALE_X;
       line(rx, RADAR_Y, rx, RADAR_Y + worldConfig.radarH);
     }
     for (let row = 1; row < worldConfig.sectionRows; row++) {
       const ry = RADAR_Y + row * SECTION_H * RADAR_SCALE_Y;
-      line(RADAR_X, ry, RADAR_X + RADAR_W, ry);
+      line(RADAR_X, ry, RADAR_X + worldConfig.radarW, ry);
     }
 
     // Obstacles (tiny dots, dim)
@@ -2430,8 +2487,8 @@ class StealthTank extends Enemy {
     } else {
       this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), STEALTH_ROT_SPEED * 1.2);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * STEALTH_SPEED * 0.9,
-        Math.sin(this.angle) * STEALTH_SPEED * 0.9,
+        Math.cos(this.angle) * STEALTH_SPEED * worldConfig.speedMult * 0.9,
+        Math.sin(this.angle) * STEALTH_SPEED * worldConfig.speedMult * 0.9,
       );
     }
   }
@@ -2772,8 +2829,8 @@ class TacticalTank extends Enemy {
     } else {
       this._rotateToward(this._mineAwareness(Math.atan2(wdy, wdx)), TACTICAL_ROT_SPEED * 1.4);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * TACTICAL_SPEED * 0.85,
-        Math.sin(this.angle) * TACTICAL_SPEED * 0.85,
+        Math.cos(this.angle) * TACTICAL_SPEED * worldConfig.speedMult * 0.85,
+        Math.sin(this.angle) * TACTICAL_SPEED * worldConfig.speedMult * 0.85,
       );
     }
   }
@@ -2783,15 +2840,15 @@ class TacticalTank extends Enemy {
     if (dist > TACTICAL_FIRE_RANGE) {
       this._rotateToward(this._mineAwareness(angleToTarget), TACTICAL_ROT_SPEED * 1.3);
       this.moveTowardVelocity(
-        Math.cos(this.angle) * TACTICAL_SPEED,
-        Math.sin(this.angle) * TACTICAL_SPEED,
+        Math.cos(this.angle) * TACTICAL_SPEED * worldConfig.speedMult,
+        Math.sin(this.angle) * TACTICAL_SPEED * worldConfig.speedMult,
       );
     } else {
       // Already in range — back away along facing axis to maintain distance (no strafing)
       this._rotateToward(this._mineAwareness(angleToTarget), TACTICAL_ROT_SPEED * 1.1);
       this.moveTowardVelocity(
-        Math.cos(this.angle + Math.PI) * TACTICAL_SPEED * 0.5,
-        Math.sin(this.angle + Math.PI) * TACTICAL_SPEED * 0.5,
+        Math.cos(this.angle + Math.PI) * TACTICAL_SPEED * worldConfig.speedMult * 0.5,
+        Math.sin(this.angle + Math.PI) * TACTICAL_SPEED * worldConfig.speedMult * 0.5,
       );
     }
   }

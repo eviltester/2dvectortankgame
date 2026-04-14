@@ -16,6 +16,12 @@ export const worldConfig = {
   worldH: 6000,
   sectionCols: 3,
   sectionRows: 3,
+  // Speed multiplier applied to all enemy tank movement. 1.0 = default speed.
+  // Set per Practice Arcade level via levelCfg.speedIncrement.
+  speedMult: 1.0,
+  // Power-up duration range (ms). Overridable per Practice Arcade level.
+  puDurationMin: 20000,
+  puDurationMax: 60000,
   get radarW() {
     return Math.round(105 * (this.worldW / 6000));
   },
