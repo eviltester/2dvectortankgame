@@ -13,4 +13,5 @@ Definition of done:
 - add unit tests for each feature and plan agreed
 - run the unit tests after every change
 - run static analysis after every change and resolve all linting and code formatting issues
+  - run vp check --fix
 - run unit tests after every static analysis change

@@ -24,7 +24,7 @@
 
 - [x] pyramids might randomly generate a power up when destroyed (hitpoints chance in 25)
 
-- [] when player zooms out - enemies can see further - use zoom level as a factor in their range
+- [x] when player zooms out - enemies can see further - use zoom level as a factor in their range
 - [x] power up duration time should be a random value from 20 to 60 seconds
 
 - configurable screen sizes
@@ -40,7 +40,6 @@
   - [x] x tanks with rotation turrets - these are slower and do not shoot as far as player
   - [x] normal tanks (not stealth) with boolean move or rotate turret (same speed and firing distance as player) - tactical tank
   - [x] buried sensors that sound the alarm when the player gets within range - they can be shot with one hit - they are not visible, or shown on radar, until they detect player and sound the alarm
-
 
 - [x] upgrades after wave - cost score - in a 'shop'
 - [x] boss waves
