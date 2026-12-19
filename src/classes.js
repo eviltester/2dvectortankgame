@@ -1009,7 +1009,10 @@ class Boss extends Tank {
     return false;
   }
 
-  // Boss is always alerted (always hunting — needed by Radar and alert system).
+  alert() {
+    // Shots and sensors alert every tank in the section. The boss already tracks the player.
+  }
+
   isAlerted() {
     return true;
   }

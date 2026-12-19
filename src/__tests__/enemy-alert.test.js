@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Enemy } from '../classes.js';
+import { Boss, Enemy } from '../classes.js';
 import {
   AI_PATROL,
   ENEMY_ALERT_DURATION_MS,
@@ -29,6 +29,17 @@ describe('Enemy alert tracking', () => {
     enemy.alert(250, 400);
     expect(enemy.huntTargetX).toBe(250);
     expect(enemy.huntTargetY).toBe(400);
+  });
+
+  it('keeps the boss hunting the player when a section alert comes from behind it', () => {
+    const boss = new Boss(3000, 3000);
+    boss.angle = 0;
+    boss.alert(2500, 3000);
+    boss.update({ x: 3800, y: 3000 }, []);
+
+    expect(boss.isAlerted()).toBe(true);
+    expect(boss.x).toBeGreaterThan(3000);
+    expect(boss.angle).toBe(0);
   });
 
   it('hunts toward last known position instead of current unseen player position', () => {

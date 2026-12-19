@@ -679,7 +679,7 @@ Phase is computed by the pure function `bossPhase(hp, maxHp)` in `src/utils.js`.
 
 ### Alert
 
-`Boss.isAlerted()` always returns `true` — the boss is always hunting. This means it shows as a blinking orange dot on the radar and triggers the ALERT HUD message.
+`Boss.isAlerted()` always returns `true`. The boss appears as a blinking orange dot on the radar and triggers the ALERT HUD message. It receives the same `alert(x, y)` calls as other enemies when a gun fires or a sensor trips, but keeps tracking the player regardless of the alert location.
 
 ### Wave-clear screen
 
