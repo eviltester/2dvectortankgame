@@ -2,20 +2,21 @@
 
 ## Overview
 
-Zone of Battle 2D is a top-down 2D tank combat game inspired by the classic Atari Battlezone arcade game. Rather than the original's first-person 3D wireframe perspective, this game uses a top-down scrolling view rendered entirely in vector line art — no sprites, no filled shapes (except transparent HUD overlays). The aesthetic is green-on-black retro vector, running in the browser with no build tools or server required.
+Zone of Battle 2D is a top-down tank combat game inspired by the classic Atari Battlezone arcade game. The browser renders a scrolling battlefield in green-on-black vector line art.
 
 ---
 
 ## Technology
 
-- **Engine:** [p5.js](https://p5js.org/) v1.9.0 loaded from CDN
-- **Rendering:** p5.js Canvas 2D via `stroke()`, `line()`, `beginShape()`/`vertex()`, `arc()` — all wireframe
-- **No build tools:** open `index.html` directly in a browser
-- **Files:**
-  - `index.html` — canvas setup, CDN include, script tags
-  - `js/constants.js` — all tunable values and colour definitions
-  - `js/classes.js` — all entity and UI classes
-  - `js/game.js` — p5 setup/draw loop, game state machine, collision, wave spawning
+- `index.html` loads `src/main.js`, which imports [p5.js](https://p5js.org/) from the installed dependencies and connects the Canvas 2D rendering and input callbacks.
+- `src/constants.js` defines tuning values and colours. `src/classes.js` contains the entity and UI classes.
+- `src/game.js` runs the game loop, state transitions, collisions and spawning. `src/modes/` describes Waves and defines the Practice Arcade levels.
+
+### Local development and GitHub Pages
+
+Run `vp install` and `vp dev` to play locally. The production build uses relative asset URLs so the game loads under [the GitHub Pages project path](https://eviltester.github.io/2dvectortankgame/) and at a server root. Vite+ bundles p5.js and writes the dependency licences to `third-party-licenses.md`.
+
+The [CI workflow](.github/workflows/ci.yml) runs static checks, tests and a production build for pull requests and pushes to `main`. A successful push or manual run on `main` publishes only `dist/`, including the MIT licence, through the `github-pages` environment. The site uses GitHub Actions as its publishing source.
 
 ### Responsive Canvas
 
